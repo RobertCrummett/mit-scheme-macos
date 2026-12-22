@@ -40,6 +40,8 @@
 /linux*/
 /macos/
 /macos*/
+# This port's macOS build, unlike upstream's staging folders of that name.
+!/macos/
 /pc/
 /stage?/
 /svm/

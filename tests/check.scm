@@ -40,7 +40,7 @@ USA.
 ;;; converted to use the automatic framework.
 
 (define known-tests
-  '(
+  `(
     "compiler/test-closure"
     ("compiler/test-fasdump" (compiler portable-fasdump))
     "compiler/test-fgopt-conect"
@@ -135,7 +135,12 @@ USA.
     "runtime/test-url"
     "runtime/test-weak-pair"
     ("runtime/test-wttree" (runtime wt-tree))
-    "ffi/test-ffi"
+    ;; The FFI test builds a C plugin with sh and the GNU tools
+    ;; (autoconf, automake, libtool), which macOS lacks unless they are
+    ;; installed.
+    ,@(if (os/find-program "autoreconf" #f (os/exec-path) #f)
+	  '("ffi/test-ffi")
+	  '())
     "sos/test-genmult"
     ("libraries/test-srfi-133" inline)
     ("libraries/test-srfi-140" inline)

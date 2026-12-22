@@ -1,0 +1,139 @@
+;;; Checks of this port, for macos/test.sh: compiled code under macOS's
+;;; two views of memory, scmutils, and the graphics device (with
+;;; MITSCHEME_GRAPHICS_HIDDEN set, so no windows appear).  Run with the
+;;; mechanics band, in a scratch folder: it writes files there.  Prints
+;;; a line per check and exits with the number that failed.
+
+(define failures 0)
+
+(define (check name ok?)
+  (if (not ok?) (set! failures (+ failures 1)))
+  (write-string (if ok? "ok    " "FAIL  "))
+  (write name)
+  (newline))
+
+;;; The condition report of what THUNK signals, or #f.
+(define (error-report thunk)
+  (call-with-current-continuation
+    (lambda (k)
+      (with-exception-handler
+	  (lambda (e) (k (if (condition? e) (condition/report-string e) e)))
+	(lambda () (thunk) #f)))))
+
+;;;; Compiled code
+
+;;; Closures: entries in the data view whose code is in the other.
+(define (make-counter)
+  (let ((n 0))
+    (lambda () (set! n (+ n 1)) n)))
+(define counter (make-counter))
+(counter)
+(counter)
+(gc-flip)
+(check 'closure-after-gc (= (counter) 3))
+
+(define squarers (map (lambda (i) (lambda () (* i i))) (iota 100000)))
+(gc-flip)
+(check 'many-closures (= ((list-ref squarers 777)) (* 777 777)))
+
+(check 'call/cc (= 42 (+ 1 (call-with-current-continuation (lambda (k) (k 41))))))
+(define reentries 0)
+(let ((k #f))
+  (let ((v (call-with-current-continuation (lambda (c) (set! k c) 0))))
+    (set! reentries (+ reentries 1))
+    (if (< v 3) (k (+ v 1)))))
+(check 'reentered-continuation (= reentries 4))
+(check 'error-caught (string? (error-report (lambda () (car 5)))))
+
+;;; Code compiled in core: its entries are made by the microcode.
+(define (fib n) (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+(set! fib (compile-procedure fib))
+(check 'compile-procedure (and (compiled-procedure? fib) (= (fib 25) 75025)))
+(gc-flip)
+(check 'compiled-after-gc (= (fib 20) 6765))
+(define square* (compile-procedure (lambda (x) (* x x))))
+(check 'called-from-compiled-code (equal? (map square* '(1 2 3)) '(1 4 9)))
+(check 'compiled-predicate
+       (equal? (sort (list 5 3 9 1) (compile-procedure (lambda (a b) (< a b))))
+	       '(1 3 5 9)))
+
+;;; A compiled file: entries made by fasload; a block that stores into
+;;; itself when first run.
+(call-with-output-file "check-cf.scm"
+  (lambda (port)
+    (write '(define (tri n) (if (= n 0) 0 (+ n (tri (- n 1))))) port)
+    (write '(define tri-10 (tri 10)) port)))
+(cf "check-cf")
+(load "check-cf")
+(check 'compiled-file (and (compiled-procedure? tri) (= tri-10 55)))
+(gc-flip)
+(check 'compiled-file-after-gc (= (tri 1000) 500500))
+
+(define table (make-equal-hash-table))
+(do ((i 0 (+ i 1))) ((= i 100000)) (hash-table-set! table i (* 2 i)))
+(gc-flip)
+(check 'hash-table (= (hash-table-ref/default table 4242 #f) 8484))
+(check 'bignum (= (* 99999999999999999999 99999999999999999999)
+		  9999999999999999999800000000000000000001))
+(check 'flonum (< (abs (- (sin 1.) .8414709848078965)) 1e-15))
+
+;;;; scmutils
+
+(define ((L-harmonic m k) local)
+  (let ((q (coordinate local))
+	(v (velocity local)))
+    (- (* 1/2 m (square v)) (* 1/2 k (square q)))))
+(check 'lagrange-equations
+       (equal? (simplify (((Lagrange-equations (L-harmonic 'm 'k))
+			   (literal-function 'x))
+			  't))
+	       '(+ (* k (x t)) (* m (((expt D 2) x) t)))))
+
+;;; A pendulum, integrated for 10 s (code compiled in core): energy kept.
+(define ((L-pendulum m l g) local)
+  (let ((theta (coordinate local))
+	(thetadot (velocity local)))
+    (+ (* 1/2 m (square (* l thetadot))) (* m g l (cos theta)))))
+(define (pendulum-energy state)
+  (- (* 1/2 (square (ref state 2))) (* 9.8 (cos (ref state 1)))))
+(define pendulum-end
+  ((state-advancer
+    (lambda (m l g) (Lagrangian->state-derivative (L-pendulum m l g)))
+    1. 1. 9.8)
+   (up 0. 1. 0.) 10. 1e-12))
+(check 'pendulum
+       (and (< (abs (- (ref pendulum-end 0) 10.)) 1e-9)
+	    (< (abs (- (pendulum-energy pendulum-end)
+		       (pendulum-energy (up 0. 1. 0.))))
+	       1e-6)))
+(check 'definite-integral
+       (< (abs (- (definite-integral (lambda (x) (* x x)) 0. 1.) 1/3)) 1e-10))
+
+;;;; Graphics
+
+(define window (frame 0 10 -1.5 1.5))
+(check 'graphics-device (eq? 'macos (graphics-type-name (graphics-type window))))
+(plot-function window cos 0 10 .01)
+(graphics-draw-text window 1 1.2 "cos t, θ")
+(graphics-operation window 'save-image "check-plot.png")
+(check 'save-image (and (file-exists? "check-plot.png")
+			(> (file-length "check-plot.png") 1000)))
+(check 'save-image-error
+       (string? (error-report
+		 (lambda () (graphics-operation window 'save-image "check.xyz")))))
+;;; A press read back is at the nearest pixel.
+(define (pressed? x y button)
+  (call-with-values (lambda () (x-graphics/read-button window))
+    (lambda (x* y* button*)
+      (and (< (abs (- x x*)) .03) (< (abs (- y y*)) .03) (= button button*)))))
+(graphics-operation window 'press 5 0 2)
+(graphics-operation window 'press 1 1 0)
+(check 'read-button (pressed? 5 0 2))
+(x-graphics/discard-events window)
+(graphics-operation window 'press 10 -1.5 1)
+(check 'discard-events (pressed? 10 -1.5 1))
+(graphics-close window)
+(check 'closed-window
+       (string? (error-report (lambda () (graphics-draw-line window 0 0 1 1)))))
+
+(exit failures)
