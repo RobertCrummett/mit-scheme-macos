@@ -369,7 +369,14 @@ DEFINE_GC_OBJECT_HANDLER (fasdump_cc_entry)
 	  && ((OBJECT_TYPE (read_tospace (eptr))) == TC_ENVIRONMENT))
 	write_tospace (eptr, SHARP_F);
     }
-  return (CC_ENTRY_NEW_BLOCK (object, new_addr, old_addr));
+  object = (CC_ENTRY_NEW_BLOCK (object, new_addr, old_addr));
+#ifdef CC_CODE_VIEW
+  /* Files are as elsewhere, with no view: fasload gives each entry its
+     own.  */
+  object = (OBJECT_NEW_DATUM (object,
+			      ((OBJECT_DATUM (object)) & ~CC_CODE_VIEW)));
+#endif
+  return (object);
 #else
   gc_no_cc_support ();
   return (object);

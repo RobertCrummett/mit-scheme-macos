@@ -33,6 +33,14 @@ USA.
 extern void * tospace_to_newspace (void *);
 extern void * newspace_to_tospace (void *);
 
+#ifdef CC_CODE_VIEW
+#  include <libkern/OSCacheControl.h>
+#  include <sys/ucontext.h>
+#else
+#  define CC_DATA_VIEW(p) ((insn_t *) (p))
+#  define CC_EXEC_VIEW(p) ((insn_t *) (p))
+#endif
+
 #define TYPE_ARITY_MASK	(UINT32_C (0x0000ffff))
 #define TYPE_ARITY_SHIFT 0
 #define BLOCK_OFFSET_MASK (UINT32_C (0xffff0000))
@@ -93,9 +101,60 @@ sign_extend(long word, unsigned bits)
   return ((word ^ magic) - magic);
 }
 
+#ifdef CC_CODE_VIEW
+
+/* Whether A is an address in the code view of Scheme's memory.  */
+#define IN_CODE_VIEW_P(a)						\
+  ((((a) & CC_CODE_VIEW) != 0)						\
+   && (ADDRESS_IN_MEMORY_BLOCK_P ((SCHEME_OBJECT *) (CC_DATA_VIEW (a)))))
+
+/* Compiled code writes into its own block through addresses it gets
+   from ADR, which are in the code view, where nothing can be written:
+   a block stores its environment there the first time it runs, for
+   one.  Given a fault, from a signal handler, see whether it is such a
+   store, and if so, make the store's base register point into the data
+   view so that the store can be run again.  Every load and store has
+   its base register in bits 5-9.  The register stays in the data view,
+   which is right for the compiler's such stores: the address comes
+   from an ADR just before, and is not used after.  */
+
+bool
+aarch64_retry_code_view_store (void * addr, void * context)
+{
+  _STRUCT_ARM_THREAD_STATE64 * ss
+    = (& (((ucontext_t *) context) -> uc_mcontext -> __ss));
+  uint64_t pc = (ss -> __pc);
+  if (! ((IN_CODE_VIEW_P (pc)) && (IN_CODE_VIEW_P ((uint64_t) addr))))
+    return (false);
+  uint32_t insn = (* (CC_DATA_VIEW (pc)));
+  unsigned rn = ((insn >> 5) & 0x1f);
+  if (! (((insn & 0x0a000000) == 0x08000000) /* a load or store */
+	 && (rn < 29)			     /* based on x0-x28 */
+	 && (IN_CODE_VIEW_P (ss -> __x[rn]))))
+    return (false);
+  (ss -> __x[rn]) &= ~CC_CODE_VIEW;
+  return (true);
+}
+
+/* Where an object for the entry at ADDR points: into the code view for
+   an entry in a code block (PC offset 0), at ADDR itself for a closure's
+   entry, whose PC offset leads into the code view.  */
+
+insn_t *
+cc_entry_object_address (insn_t * addr)
+{
+  insn_t * entry = (CC_DATA_VIEW (addr));
+  return (((((const int64_t *) entry)[-1]) == 0)
+	  ? (CC_EXEC_VIEW (entry))
+	  : entry);
+}
+
+#endif
+
 insn_t *
 cc_return_address_to_entry_address (insn_t * pc)
 {
+  pc = (CC_DATA_VIEW (pc));
   insn_t insn = (pc[0]);
   if ((insn & 0xfc000000UL) == 0x14000000UL) /* B */
     return (pc + (sign_extend ((insn & 0x03ffffff), 26)));
@@ -143,7 +202,7 @@ read_compiled_closure_target (insn_t * start, reloc_ref_t * ref)
   assert ((offset % (sizeof (insn_t))) == 0);
   assert ((offset % (sizeof (SCHEME_OBJECT))) == 0);
   char * to_pc = (from_pc + offset);
-  return ((insn_t *) to_pc);
+  return (CC_DATA_VIEW (to_pc));
 }
 
 /* write_compiled_closure_target(target, start)
@@ -158,7 +217,8 @@ write_compiled_closure_target (insn_t * target, insn_t * start)
 {
   insn_t * addr = (start + CC_ENTRY_PADDING_SIZE + CC_ENTRY_HEADER_SIZE);
   char * from_pc = ((char *) (tospace_to_newspace (addr)));
-  char * to_pc = ((char *) target);
+  /* The closure's entry is in the data view, its code in the code view. */
+  char * to_pc = ((char *) (CC_EXEC_VIEW (target)));
   int64_t offset = (to_pc - from_pc);
   assert ((offset % (sizeof (insn_t))) == 0);
   assert ((offset % (sizeof (SCHEME_OBJECT))) == 0);
@@ -236,7 +296,7 @@ read_uuo_frame_size (SCHEME_OBJECT * saddr)
 insn_t *
 read_uuo_target (SCHEME_OBJECT * saddr)
 {
-  return ((insn_t *) (saddr[0]));
+  return (CC_DATA_VIEW (saddr[0]));
 }
 
 insn_t *
@@ -250,9 +310,13 @@ write_uuo_target (insn_t * target, SCHEME_OBJECT * saddr)
 {
   insn_t * iaddr;
   int ioff;
+  bool closure_p;
 
-  /* Set the target.  */
-  (saddr[0]) = ((SCHEME_OBJECT) target);
+  /* Set the target, as an object for it would point (x1 is that).  */
+  target = (CC_DATA_VIEW (target));
+  closure_p
+    = ((((const int64_t *) (newspace_to_tospace (target)))[-1]) != 0);
+  (saddr[0]) = ((SCHEME_OBJECT) (closure_p ? target : (CC_EXEC_VIEW (target))));
 
   /* Determine where the instructions start relative where we store the
      target.  */
@@ -271,7 +335,7 @@ write_uuo_target (insn_t * target, SCHEME_OBJECT * saddr)
      But if the target is a compiled closure pointing into a block
      somewhere else, the block may not have been relocated yet and so
      we don't know where the PC will be in the newspace.  */
-  if ((((const int64_t *) (newspace_to_tospace (target)))[-1]) == 0)
+  if (!closure_p)
     {
       char * from_pc = (tospace_to_newspace ((char *) (&iaddr[1])));
       char * to_pc = ((char *) target);
@@ -364,6 +428,20 @@ aarch64_reset_hook (void)
   /* XXX Make sure we're mapped write and execute.  (Such is the state...)  */
 }
 
+#ifdef CC_CODE_VIEW
+
+/* The code was written in the data view; the CPU runs it from the code
+   view.  The system's call cleans the data cache to where instruction
+   fetches see it and invalidates the instruction cache, by address.  */
+void
+aarch64_flush_i_cache_region (SCHEME_OBJECT * start, size_t nwords)
+{
+  sys_icache_invalidate ((CC_EXEC_VIEW (start)),
+			 (nwords * (sizeof (SCHEME_OBJECT))));
+}
+
+#else
+
 static inline void
 aarch64_cache_line_sizes (unsigned *dsizep, unsigned *isizep)
 {
@@ -405,6 +483,8 @@ aarch64_flush_i_cache_region (SCHEME_OBJECT * start, size_t nwords)
   /* All cache flushes happen before any following instruction fetches.  */
   asm volatile ("isb");
 }
+
+#endif
 
 void
 aarch64_flush_i_cache (void)

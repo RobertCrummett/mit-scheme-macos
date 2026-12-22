@@ -348,8 +348,10 @@ fasl_raw_address_to_cc_entry (insn_t * address, fasl_header_t * h)
   if ((FASLHDR_MEMORY_BASE (h)) != 0)
     return (MAKE_OBJECT (TC_COMPILED_ENTRY,
 			 (address - ((insn_t *) (FASLHDR_MEMORY_BASE (h))))));
+  /* Only for relocating a raw address: no view (CC_CODE_VIEW), and no
+     look at the entry, which is not in memory yet.  */
   if ((FASLHDR_ARCH (h)) == CURRENT_FASL_ARCH)
-    return (MAKE_CC_ENTRY (address));
+    return (MAKE_POINTER_OBJECT (TC_COMPILED_ENTRY, ((SCHEME_OBJECT *) address)));
   abort ();
   return (UNSPECIFIC);
 }

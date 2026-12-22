@@ -57,11 +57,35 @@ extern void UX_reinitialize_tty (void);
 #  endif
 #endif
 
+#ifdef CC_CODE_VIEW
+
+/* Compiled code can fault by writing to the code view of memory
+   (confshared.h).  Such a fault is retried in the data view; any other
+   goes to the handler Scheme gave for the signal.  */
+
+extern bool aarch64_retry_code_view_store (void *, void *);
+static Tsignal_handler code_view_next_handler [NSIG];
+
+static void
+code_view_fault (int signo, siginfo_t * info, void * context)
+{
+  if (!aarch64_retry_code_view_store ((info -> si_addr), context))
+    (* (code_view_next_handler[signo])) (signo, info, context);
+}
+
+#define CODE_VIEW_SIGNAL_P(signo) (((signo) == SIGBUS) || ((signo) == SIGSEGV))
+
+#endif
+
 static Tsignal_handler
 current_handler (int signo)
 {
   struct sigaction act;
   UX_sigaction (signo, 0, (&act));
+#ifdef CC_CODE_VIEW
+  if ((SIGACT_HANDLER (&act)) == code_view_fault)
+    return (code_view_next_handler[signo]);
+#endif
   return (SIGACT_HANDLER (&act));
 }
 
@@ -69,6 +93,15 @@ void
 INSTALL_HANDLER (int signo, Tsignal_handler handler)
 {
   struct sigaction act;
+#ifdef CC_CODE_VIEW
+  if ((CODE_VIEW_SIGNAL_P (signo))
+      && (handler != ((Tsignal_handler) SIG_IGN))
+      && (handler != ((Tsignal_handler) SIG_DFL)))
+    {
+      (code_view_next_handler[signo]) = handler;
+      handler = code_view_fault;
+    }
+#endif
   if ((handler == ((Tsignal_handler) SIG_IGN))
       || (handler == ((Tsignal_handler) SIG_DFL)))
     {

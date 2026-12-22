@@ -685,10 +685,12 @@ gc_object_to_raw_address (SCHEME_OBJECT object)
   return (OBJECT_ADDRESS (object));
 }
 
+/* Only for relocating a raw address (a closure's or execute cache's
+   target), so with no view (CC_CODE_VIEW) and no look at the entry.  */
 SCHEME_OBJECT
 gc_raw_address_to_cc_entry (insn_t * address)
 {
-  return (MAKE_CC_ENTRY (address));
+  return (MAKE_POINTER_OBJECT (TC_COMPILED_ENTRY, ((SCHEME_OBJECT *) address)));
 }
 
 insn_t *

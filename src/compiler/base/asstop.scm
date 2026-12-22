@@ -180,17 +180,19 @@ USA.
 	     (lambda (label)
 	       (cdr (or (assq label *label-bindings*)
 			(error "Missing entry point" label)))))
+	    ;; The microcode makes each entry, not open-coded type setting:
+	    ;; where an entry points can differ from its address (on macOS
+	    ;; on Apple silicon, code runs from a second view of memory).
 	    (bindings
 	     (map (lambda (label)
 		    (cons
 		     label
 		     (with-absolutely-no-interrupts
 		       (lambda ()
-			 ((ucode-primitive primitive-object-set-type)
+			 ((ucode-primitive primitive-make-object)
 			  type-code:compiled-entry
-			  (make-non-pointer-object
-			   (+ (label->offset label)
-			      (object-datum *code-vector*))))))))
+			  (+ (label->offset label)
+			     (object-datum *code-vector*)))))))
 		  *entry-points*))
 	    (label->address
 	     (lambda (label)

@@ -614,6 +614,17 @@ extern void win32_stack_reset (void);
 #  endif
 #  define HEAP_IN_LOW_MEMORY	1
 #  define PC_ZERO_BITS		2
+#  ifdef __APPLE__
+/* macOS on Apple silicon maps no memory both writable and executable.
+   So Scheme's memory is mapped twice (ux.c): the microcode reads and
+   writes it at its own address, and compiled code runs from a second,
+   read-and-execute view at that address with CC_CODE_VIEW set.  Any
+   address the microcode takes from an object is in the first view;
+   cmpintmd/aarch64.c says which objects point into the second.  */
+#    define CC_CODE_VIEW (UINT64_C (1) << 44)
+#    define DATUM_TO_ADDRESS(datum)					\
+  ((SCHEME_OBJECT *) (((uintptr_t) (datum)) & ~CC_CODE_VIEW))
+#  endif
 #endif
 
 #ifdef sonyrisc

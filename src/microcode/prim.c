@@ -29,6 +29,26 @@ USA.
 
 #include "scheme.h"
 #include "prims.h"
+#include "cmpint.h"
+
+#ifdef CC_CODE_VIEW
+/* A compiled entry or return made from an address, as the compiler's
+   in-core linker makes them, points into the view of memory it is used
+   in (confshared.h).  */
+static SCHEME_OBJECT
+cc_view_object (SCHEME_OBJECT object)
+{
+  if (!ADDRESS_IN_MEMORY_BLOCK_P (OBJECT_ADDRESS (object)))
+    return (object);
+  if (CC_ENTRY_P (object))
+    return (MAKE_CC_ENTRY (CC_ENTRY_ADDRESS (object)));
+  if (CC_RETURN_P (object))
+    return (MAKE_CC_RETURN (CC_RETURN_ADDRESS (object)));
+  return (object);
+}
+#else
+#  define cc_view_object(object) (object)
+#endif
 
 static unsigned long
 arg_type (int arg)
@@ -108,7 +128,8 @@ DEFINE_PRIMITIVE ("PRIMITIVE-OBJECT-SET-TYPE", Prim_prim_obj_set_type, 2, 2,
 Return a new object made from TYPE and the datum part of OBJECT.")
 {
   PRIMITIVE_HEADER (2);
-  PRIMITIVE_RETURN (OBJECT_NEW_TYPE ((arg_type (1)), (ARG_REF (2))));
+  PRIMITIVE_RETURN
+    (cc_view_object (OBJECT_NEW_TYPE ((arg_type (1)), (ARG_REF (2)))));
 }
 
 DEFINE_PRIMITIVE ("PRIMITIVE-OBJECT-EQ?", Prim_prim_obj_eq_p, 2, 2, 0)
@@ -122,7 +143,8 @@ DEFINE_PRIMITIVE ("PRIMITIVE-MAKE-OBJECT", Prim_prim_make_obj, 2, 2,
 Return a new object made from TYPE and DATUM.")
 {
   PRIMITIVE_HEADER (2);
-  PRIMITIVE_RETURN (MAKE_OBJECT ((arg_type (1)), (arg_datum (2))));
+  PRIMITIVE_RETURN
+    (cc_view_object (MAKE_OBJECT ((arg_type (1)), (arg_datum (2)))));
 }
 
 DEFINE_PRIMITIVE ("PRIMITIVE-OBJECT->INTEGER", Prim_prim_obj_to_integer, 1, 1,
@@ -332,7 +354,7 @@ DEFINE_PRIMITIVE ("OBJECT-SET-TYPE", Prim_object_set_type, 2, 2, 0)
 	|| ((gc_type != GC_NON_POINTER)
 	    && (gc_type != (GC_TYPE (object)))))
       error_bad_range_arg (1);
-    PRIMITIVE_RETURN (OBJECT_NEW_TYPE (type_code, object));
+    PRIMITIVE_RETURN (cc_view_object (OBJECT_NEW_TYPE (type_code, object)));
   }
 }
 

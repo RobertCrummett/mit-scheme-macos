@@ -555,9 +555,9 @@ static
 DEFINE_GC_OBJECT_HANDLER (fasload_cc_entry)
 {
 #ifdef CC_SUPPORT_P
-  return
-    (CC_ENTRY_NEW_ADDRESS (object,
-			   (relocate_address (OLD_CC_ADDRESS (object)))));
+  /* Made anew, not moved: with CC_CODE_VIEW its view depends on the
+     entry, which is in memory now, not on how the file has it.  */
+  return (MAKE_CC_ENTRY (relocate_address (OLD_CC_ADDRESS (object))));
 #else
   return (object);
 #endif
@@ -567,9 +567,7 @@ static
 DEFINE_GC_OBJECT_HANDLER (fasload_cc_return)
 {
 #ifdef CC_SUPPORT_P
-  return
-    (CC_RETURN_NEW_ADDRESS (object,
-			    (relocate_address (OLD_CC_RETURN (object)))));
+  return (MAKE_CC_RETURN (relocate_address (OLD_CC_RETURN (object))));
 #else
   return (object);
 #endif

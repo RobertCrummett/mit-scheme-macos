@@ -638,7 +638,17 @@ ASM_ENTRY_POINT (pname)							\
       unsigned long av3##_raw,						\
       unsigned long av4##_raw)
 
-#define DECLARE_UTILITY_ARG(at1, av1) at1 av1 = ((at1) av1##_raw)
+#ifdef CC_CODE_VIEW
+/* An address from compiled code may be in the code view (an ADR's);
+   the microcode reads and writes in the data view.  */
+#  define DECLARE_UTILITY_ARG(at1, av1)					\
+  at1 av1 = (_Generic (((at1) 0),					\
+		       insn_t *: ((at1) (CC_DATA_VIEW (av1##_raw))),	\
+		       SCHEME_OBJECT *: ((at1) (CC_DATA_VIEW (av1##_raw))), \
+		       default: ((at1) av1##_raw)))
+#else
+#  define DECLARE_UTILITY_ARG(at1, av1) at1 av1 = ((at1) av1##_raw)
+#endif
 
 #define INVOKE_RETURN_ADDRESS() do					\
 {									\

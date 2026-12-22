@@ -193,14 +193,39 @@ struct cc_entry
   that assumes byte offsets rather than word (or object) offsets to
   scale them appropriately.  */
 
+#ifdef CC_CODE_VIEW
+
+/* Memory is mapped twice (confshared.h).  An entry in a code block has
+   PC offset 0, so its address is where the CPU runs it, and its object
+   points into the code view.  A closure, whose entry has a nonzero PC
+   offset, points into the data view, and its PC offset leads into the
+   code view: compiled code makes both from Free and an ADR.  */
+
+#define CC_DATA_VIEW(p) ((insn_t *) (((uintptr_t) (p)) & ~CC_CODE_VIEW))
+#define CC_EXEC_VIEW(p) ((insn_t *) (((uintptr_t) (p)) | CC_CODE_VIEW))
+
+#define CC_ENTRY_ADDRESS_PTR(e) (cc_entry_object_address (e))
+#define CC_ENTRY_ADDRESS_PC(e)						\
+  (CC_EXEC_VIEW (((char *) (CC_DATA_VIEW (e)))				\
+		 + (((const int64_t *) (CC_DATA_VIEW (e)))[-1])))
+#define CC_RETURN_ADDRESS_PTR(r) (CC_EXEC_VIEW (r))
+
+#define CC_ENTRY_OBJECT_ADDRESS cc_entry_object_address
+#define CC_RETURN_OBJECT_ADDRESS(r) (CC_EXEC_VIEW (r))
+insn_t * cc_entry_object_address (insn_t *);
+
+#else
+
 #define CC_ENTRY_ADDRESS_PTR(e)		(e)
 #define CC_ENTRY_ADDRESS_PC(e)			\
   ((insn_t *) (((char *) (e)) + (((const int64_t *) (e))[-1])))
+#define CC_RETURN_ADDRESS_PTR(r)	(r)
+
+#endif
 
 /* A compiled return address points to a jump instruction that jumps to
    the continuation's body.  */
 
-#define CC_RETURN_ADDRESS_PTR(r)	(r)
 #define CC_RETURN_ADDRESS_PC(r)		((insn_t *) interface_to_scheme_return)
 
 insn_t * cc_return_address_to_entry_address (insn_t *);

@@ -161,17 +161,36 @@ CC_ENTRY_ADDRESS (SCHEME_OBJECT obj)
   return ((insn_t *) (OBJECT_ADDRESS (obj)));
 }
 
+/* Where an entry or return object points, given the entry's address:
+   on a machine whose code runs from a second view of memory
+   (CC_CODE_VIEW), not always the address itself.  */
+#ifndef CC_ENTRY_OBJECT_ADDRESS
+#  define CC_ENTRY_OBJECT_ADDRESS(addr) (addr)
+#endif
+#ifndef CC_RETURN_OBJECT_ADDRESS
+#  define CC_RETURN_OBJECT_ADDRESS(addr) (addr)
+#endif
+
 static inline SCHEME_OBJECT
 MAKE_CC_ENTRY (insn_t * addr)
 {
-  return (MAKE_POINTER_OBJECT (TC_COMPILED_ENTRY, ((SCHEME_OBJECT *) addr)));
+  return (MAKE_POINTER_OBJECT (TC_COMPILED_ENTRY,
+			       ((SCHEME_OBJECT *)
+				(CC_ENTRY_OBJECT_ADDRESS (addr)))));
 }
 
+/* The same entry, moved to ADDR (by the GC, which keeps the view).  */
 static inline SCHEME_OBJECT
 CC_ENTRY_NEW_ADDRESS (SCHEME_OBJECT entry, insn_t * addr)
 {
   assert (CC_ENTRY_P (entry));
+#ifdef CC_CODE_VIEW
+  return (OBJECT_NEW_DATUM (entry,
+			    (((ADDRESS_TO_DATUM (addr)) & ~CC_CODE_VIEW)
+			     | ((OBJECT_DATUM (entry)) & CC_CODE_VIEW))));
+#else
   return (OBJECT_NEW_ADDRESS (entry, addr));
+#endif
 }
 
 static inline SCHEME_OBJECT
@@ -195,14 +214,22 @@ CC_RETURN_ADDRESS (SCHEME_OBJECT obj)
 static inline SCHEME_OBJECT
 MAKE_CC_RETURN (insn_t * addr)
 {
-  return (MAKE_POINTER_OBJECT (TC_COMPILED_RETURN, ((SCHEME_OBJECT *) addr)));
+  return (MAKE_POINTER_OBJECT (TC_COMPILED_RETURN,
+			       ((SCHEME_OBJECT *)
+				(CC_RETURN_OBJECT_ADDRESS (addr)))));
 }
 
 static inline SCHEME_OBJECT
 CC_RETURN_NEW_ADDRESS (SCHEME_OBJECT entry, insn_t * addr)
 {
   assert (CC_RETURN_P (entry));
+#ifdef CC_CODE_VIEW
+  return (OBJECT_NEW_DATUM (entry,
+			    (((ADDRESS_TO_DATUM (addr)) & ~CC_CODE_VIEW)
+			     | ((OBJECT_DATUM (entry)) & CC_CODE_VIEW))));
+#else
   return (OBJECT_NEW_ADDRESS (entry, addr));
+#endif
 }
 
 static inline SCHEME_OBJECT

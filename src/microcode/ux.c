@@ -715,6 +715,35 @@ UX_getpagesize (void)
 #  define MAP_FAILED ((void *) (-1))
 #endif
 
+#ifdef CC_CODE_VIEW
+
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
+
+/* Map Scheme's memory a second time, read and execute only, at its
+   address with CC_CODE_VIEW set (confshared.h), where compiled code
+   runs: the system maps no memory both writable and executable.  */
+
+static bool
+map_code_view (void * addr, unsigned long request)
+{
+  mach_vm_address_t view = (((mach_vm_address_t) addr) | CC_CODE_VIEW);
+  vm_prot_t cur;
+  vm_prot_t max;
+  return
+    (((mach_vm_remap ((mach_task_self ()), (&view), request, 0,
+		      VM_FLAGS_FIXED, (mach_task_self ()),
+		      ((mach_vm_address_t) addr), FALSE, (&cur), (&max),
+		      VM_INHERIT_NONE))
+      == KERN_SUCCESS)
+     && (view == (((mach_vm_address_t) addr) | CC_CODE_VIEW))
+     && ((mach_vm_protect ((mach_task_self ()), view, request, FALSE,
+			   (VM_PROT_READ | VM_PROT_EXECUTE)))
+	 == KERN_SUCCESS));
+}
+
+#endif
+
 static void * mmap_heap_malloc_search
   (unsigned long, unsigned long, unsigned long);
 static void * mmap_heap_malloc_search_procfs
@@ -725,7 +754,11 @@ mmap_heap_malloc (unsigned long requested_length)
 {
   const unsigned long pagesize = (UX_getpagesize ());
   const unsigned long min_result = MMAP_BASE_ADDRESS;
+#ifdef CC_CODE_VIEW
+  const unsigned long max_result = CC_CODE_VIEW;
+#else
   const unsigned long max_result = (1UL << DATUM_LENGTH);
+#endif
   const unsigned long request =
     (((requested_length + (pagesize - 1)) / pagesize) * pagesize);
   void * const addr =
@@ -736,6 +769,14 @@ mmap_heap_malloc (unsigned long requested_length)
       if ((((unsigned long) addr) >= min_result)
 	  && ((((unsigned long) addr) + request) <= max_result))
 	{
+#ifdef CC_CODE_VIEW
+	  if (!map_code_view (addr, request))
+	    {
+	      outf_fatal ("unable to map Scheme's memory for compiled code\n");
+	      outf_flush_fatal ();
+	      exit (1);
+	    }
+#endif
 #ifdef VALGRIND_MODE
 	  VALGRIND_MALLOCLIKE_BLOCK (addr, request, 0, 0);
 #endif
@@ -761,7 +802,7 @@ mmap_heap_malloc_try (unsigned long address, unsigned long request, int flags)
 {
   assert ((address == 0) || ((flags & (MAP_TRYFIXED | MAP_FIXED)) != 0));
   int prot = (PROT_READ | PROT_WRITE);
-#ifdef CC_IS_NATIVE
+#if defined(CC_IS_NATIVE) && !defined(CC_CODE_VIEW)
   prot |= PROT_EXEC;
 #endif
   flags |= (MAP_PRIVATE | MAP_ANONYMOUS);
