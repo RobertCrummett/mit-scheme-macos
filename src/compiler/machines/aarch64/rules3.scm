@@ -914,7 +914,10 @@ USA.
              (nsects-label (generate-label 'NSECTS))
              (end-label (generate-label 'END))
              (continuation-label (generate-label 'LINKED))
-             (counter r24)              ;unallocated, callee-saves
+             ;; Kept on the stack across each link: a link that must
+             ;; wait for a GC returns here through the interpreter,
+             ;; which keeps no register.
+             (counter r24)              ;unallocated
              (temp1 r5)                 ;unallocated
              (temp2 r6)                 ;unallocated
              ;; arg1 will be return address.
@@ -943,12 +946,14 @@ USA.
              (ADD X ,temp1 ,temp1 (&U 2))               ;move past 2 manifests
              (ADD X ,arg3 ,arg2 (LSL ,temp1 3))         ;temp1 := consts addr
              (SUB X ,counter ,counter (&U 1))           ;ctr := ctr - 1
+             ,@(push counter)                           ;save ctr
              (ADR X ,arg4                               ;arg4 := nsects
                   (@PCR ,nsects-label ,regnum:scratch-0))
              (LDR B ,arg4 (+ ,arg4 ,counter))           ;arg4 := nsects[ctr]
              ,@(invoke-interface/call code:compiler-link continuation-label)
              ,@(make-external-label (continuation-code-word #f)
                                     continuation-label)
+             ,@(pop counter)                            ;restore ctr
              (CBNZ X ,counter                           ;repeat if ctr != 0
                    (@PCR ,loop-label ,regnum:scratch-0))
              (B (@PCR ,end-label ,regnum:scratch-0))    ;otherwise go on
