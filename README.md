@@ -25,6 +25,8 @@ folder:
     make check      # a quick test, a few seconds
     make test       # all the tests, about a minute
     make install    # into /usr/local/bin (PREFIX=... for elsewhere)
+    make dist       # build/mit-scheme-12.1-macos-arm64.tar.gz, to give away
+    make bench      # timings: start-up, scmutils work, plotting
 
 The first `make` downloads MIT's own release of Scheme 12.1 for AArch64
 once, into `build/downloads`: Scheme's compiler is written in Scheme, so
