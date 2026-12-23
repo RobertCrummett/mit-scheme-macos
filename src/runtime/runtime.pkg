@@ -4375,6 +4375,8 @@ USA.
 (define-package (runtime rep)
   (files "rep")
   (parent (runtime))
+  (export (runtime command-line)
+	  batch-abort-handler)
   (export ()
 	  (interaction-environment nearest-repl/environment) ;(scheme repl)
 	  abort->nearest

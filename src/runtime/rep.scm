@@ -190,18 +190,27 @@ USA.
 			(number->string (cmdl/level cmdl))
 			".")
 	 (lambda (#!optional message)
-	   (continuation
-	    (cmdl-message/append
-	     (cmdl-message/active
-	      (lambda (port)
-		;; Inform the port that the default directory has changed.
-		(port/set-default-directory port
-					    (working-directory-pathname))))
-	     (if (default-object? message) "Abort!" message))))
+	   (let ((message (if (default-object? message) "Abort!" message)))
+	     (continuation
+	      (or (and batch-abort-handler (batch-abort-handler message))
+		  (cmdl-message/append
+		   (cmdl-message/active
+		    (lambda (port)
+		      ;; Inform the port that the default directory has changed.
+		      (port/set-default-directory port
+						  (working-directory-pathname))))
+		   message)))))
 	 values
        (lambda ()
 	 (restart/put! (first-bound-restart) cmdl-abort-restart-tag cmdl)
 	 (thunk))))))
+
+;; Set by runtime/command-line.scm in a script, and in batch mode with
+;; input that is not a terminal: an abort ("Aborting!: maximum recursion
+;; depth exceeded") ends Scheme there.  Called with the message where the
+;; abort happened, it returns #f, or the message to print instead once
+;; the stack is unwound, which exits.
+(define batch-abort-handler #f)
 
 (define (cmdl-abort-restart? restart)
   (restart/get restart cmdl-abort-restart-tag))

@@ -95,12 +95,20 @@ USA.
 		   (not (let ((channel (input-port-channel (console-i/o-port))))
 			  (and channel (channel-type=terminal? channel))))
 		   error-exit-unless-debugging))
+	(set! batch-abort-handler (and batch-error-handler abort-exit))
 	(for-each (lambda (act) (act))
 		  (reverse after-parsing-actions))
 	(if (and (param:load-init-file?)
 		 (not (nearest-cmdl/batch-mode?)))
 	    (load-init-file))))))
 (add-event-receiver! event:after-restart process-command-line)
+
+;; A band keeps the handlers of the session that saved it, and starts
+;; with an abort (runtime/savres.scm), before process-command-line.
+(add-event-receiver! event:after-restore
+  (lambda ()
+    (set! batch-error-handler #f)
+    (set! batch-abort-handler #f)))
 
 ;;; A script: the first argument that is neither an option nor an
 ;;; argument of one.  It is loaded in batch mode (the microcode saw it
@@ -112,6 +120,9 @@ USA.
 (define (run-script filename)
   (run-in-nearest-repl
    (lambda (repl)
+     ;; The script runs in the REPL, which an abort would start again,
+     ;; reading the console.
+     (set! batch-abort-handler abort-exit)
      (parameterize ((param:standard-error-hook error-exit-unless-debugging)
 		    (param:suppress-loading-message? #t))
        (load filename (repl/environment repl)))
@@ -159,6 +170,30 @@ USA.
 
 (define error-hint #f)
 
+;;; An abort, as "Aborting!: maximum recursion depth exceeded", in a
+;;; script or in batch mode (batch-abort-handler in runtime/rep.scm):
+;;; called where it happened, this notes where, and returns the message
+;;; that the REPL prints once the stack is unwound: "FILE:LINE: " and the
+;;; abort's message, on standard error, and the exit code 14.
+(define (abort-exit message)
+  (and (not debug-errors?)
+       (let ((form (let ((form (param:loading-form)))
+		     (and form (list (car form) (cadr form))))))
+	 (lambda (cmdl)
+	   (let ((port (console-error-port))
+		 (where (and form (guarded (lambda () (form-location form)) #f))))
+	     (fresh-line (console-i/o-port))
+	     (flush-output (console-i/o-port))
+	     (if (string? message)
+		 (begin
+		   (write-string (if where (string-append where ": ") ";") port)
+		   (write-string message port)
+		   (newline port))
+		 (begin
+		   (message cmdl)		;a cmdl message: "Aborting!: out of memory"
+		   (fresh-line (console-i/o-port))))
+	     (exit 14))))))
+
 (define (guarded thunk default)		;THUNK's value, or DEFAULT on an error
   (call-with-current-continuation
     (lambda (k)
@@ -168,10 +203,13 @@ USA.
 (define (error-location)
   (let ((form (param:loading-form)))
     (and form
-	 (string-append (enough-namestring (car form))
-			":"
-			(number->string
-			 (form-line (file-text (car form)) (cadr form)))))))
+	 (form-location form))))
+
+(define (form-location form)		;"FILE:LINE" of (PATHNAME N)
+  (string-append (enough-namestring (car form))
+		 ":"
+		 (number->string
+		  (form-line (file-text (car form)) (cadr form)))))
 
 (define (file-text pathname)
   (call-with-input-file pathname

@@ -138,6 +138,16 @@ unclosed.scm:2: Premature EOF: the form that starts here is not closed' \
   "$bin/mit-scheme" unclosed.scm
 check did-you-mean 14 'slip.scm:2: Unbound variable: lagrange-equation; did you mean Lagrange-equations?' \
   "$bin/mechanics" slip.scm
+# A file's "-*- coding: ... -*-" line, even after "#!", is applied.
+printf '#!/usr/bin/env mit-scheme\n;;; -*- coding: iso-8859-1 -*-\n(write (map char->integer (string->list "\351t\351")))\n' > "$s/latin1.scm"
+check coding-line 0 '(233 116 233)' "$bin/mit-scheme" latin1.scm
+check coding-line-load 0 '(233 116 233)' "$bin/mit-scheme" --quiet --load latin1.scm --eval '(exit 0)'
+# An abort ends a script, or batch mode, as an error does.
+printf '(define (f n) (+ 1 (f n)))\n(f 0)\n(display "after")\n' > "$s/deep.scm"
+check stack-overflow 14 'deep.scm:2: Aborting!: maximum recursion depth exceeded' \
+  "$bin/mit-scheme" deep.scm
+check batch-stack-overflow 14 ';Aborting!: maximum recursion depth exceeded' \
+  sh -c "\"$bin/mit-scheme\" --quiet < deep.scm"
 check batch-error 14 ';The object 5, passed as the first argument to car, is not the correct type.' \
   sh -c "echo '(car 5) (display 2)' | \"$bin/mit-scheme\" --quiet"
 check debug 0 '1' sh -c "echo '(exit 0)' | \"$bin/mit-scheme\" --debug error.scm 2>&1 |
