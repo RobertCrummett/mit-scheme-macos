@@ -267,6 +267,7 @@ The process must have the same controlling terminal as Scheme.")
 
 static int string_vector_p (SCHEME_OBJECT vector);
 static const char ** convert_string_vector (SCHEME_OBJECT vector);
+static void * dstack_space (size_t);
 
 #define PROCESS_CHANNEL_ARG(arg, type, channel)				\
 {									\
@@ -325,9 +326,9 @@ Seventh arg STDERR is the error channel for the subprocess.\n\
     enum process_channel_type channel_err_type;
     Tchannel channel_err = NO_CHANNEL;
 
-    if ((PAIR_P (env_object)) && (STRING_P (PAIR_CDR (env_object))))
+    if ((PAIR_P (env_object)) && (os_string_p (PAIR_CDR (env_object))))
       {
-	working_directory = (STRING_POINTER (PAIR_CDR (env_object)));
+	working_directory = (string_to_os ((PAIR_CDR (env_object)), dstack_space));
 	env_object = (PAIR_CAR (env_object));
       }
     if (env_object != SHARP_F)
@@ -374,10 +375,16 @@ string_vector_p (SCHEME_OBJECT vector)
     SCHEME_OBJECT * scan = (VECTOR_LOC (vector, 0));
     SCHEME_OBJECT * end = (scan + length);
     while (scan < end)
-      if (! (STRING_P (*scan++)))
+      if (! (os_string_p (*scan++)))
 	return (0);
   }
   return (1);
+}
+
+static void *
+dstack_space (size_t size)
+{
+  return (dstack_alloc (size));
 }
 
 static const char **
@@ -389,7 +396,7 @@ convert_string_vector (SCHEME_OBJECT vector)
   SCHEME_OBJECT * end = (scan + length);
   char ** scan_result = result;
   while (scan < end)
-    (*scan_result++) = (STRING_POINTER (*scan++));
+    (*scan_result++) = (string_to_os ((*scan++), dstack_space));
   (*scan_result) = 0;
   return ((const char **) result);
 }

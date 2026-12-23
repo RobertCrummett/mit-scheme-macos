@@ -153,10 +153,16 @@ string_vector_p (SCHEME_OBJECT vector)
     SCHEME_OBJECT * scan = (VECTOR_LOC (vector, 0));
     SCHEME_OBJECT * end = (scan + length);
     while (scan < end)
-      if (! (STRING_P (*scan++)))
+      if (! (os_string_p (*scan++)))
 	return (0);
   }
   return (1);
+}
+
+static void *
+dstack_space (size_t size)
+{
+  return (dstack_alloc (size));
 }
 
 static const char **
@@ -168,7 +174,7 @@ convert_string_vector (SCHEME_OBJECT vector)
   SCHEME_OBJECT * end = (scan + length);
   char ** scan_result = result;
   while (scan < end)
-    (*scan_result++) = (STRING_POINTER (*scan++));
+    (*scan_result++) = (string_to_os ((*scan++), dstack_space));
   (*scan_result) = 0;
   return ((const char **) result);
 }

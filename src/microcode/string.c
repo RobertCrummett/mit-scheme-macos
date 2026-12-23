@@ -29,6 +29,7 @@ USA.
 
 #include "scheme.h"
 #include "prims.h"
+#include "os.h"
 
 // TODO(cph): remove when LEGACY_STRING_P is removed.
 bool
@@ -78,22 +79,212 @@ memory_to_string_no_gc (unsigned long n_bytes, const void * vp)
   return (result);
 }
 
+/* Strings to and from the operating system, which has names in UTF-8.
+   Scheme's strings have their characters in one, two or three bytes
+   each, so those with only ASCII characters are the same in UTF-8 and
+   the others are converted here.  (Passed as they were, a name with "é"
+   reached the system as the Latin-1 byte E9, and wider strings were
+   refused.)  */
+
+static unsigned long
+string_code_point (const uint8_t * p, unsigned int bytes_per_cp, unsigned long i)
+{
+  const uint8_t * q = (p + (i * bytes_per_cp));
+  switch (bytes_per_cp)
+    {
+    case 1: return (q[0]);
+    case 2: return ((q[0]) | ((q[1]) << 8));
+    default: return ((q[0]) | ((q[1]) << 8) | ((q[2]) << 16));
+    }
+}
+
+/* The UTF-8 sequence starting at S (N bytes left): its length, with its
+   code point in *CP, or 0 if it is not UTF-8.  */
+static unsigned int
+utf8_decode (const uint8_t * s, size_t n, unsigned long * cp)
+{
+  unsigned long c;
+  unsigned int length;
+  unsigned int i;
+  if ((s[0]) < 0x80)
+    {
+      (*cp) = (s[0]);
+      return (1);
+    }
+  else if ((s[0]) < 0xC2)
+    return (0);
+  else if ((s[0]) < 0xE0)
+    (c = ((s[0]) & 0x1F), length = 2);
+  else if ((s[0]) < 0xF0)
+    (c = ((s[0]) & 0x0F), length = 3);
+  else if ((s[0]) < 0xF5)
+    (c = ((s[0]) & 0x07), length = 4);
+  else
+    return (0);
+  if (n < length)
+    return (0);
+  for (i = 1; (i < length); i += 1)
+    {
+      if (((s[i]) & 0xC0) != 0x80)
+	return (0);
+      c = ((c << 6) | ((s[i]) & 0x3F));
+    }
+  if (((length == 3) && ((c < 0x800) || ((c >= 0xD800) && (c < 0xE000))))
+      || ((length == 4) && ((c < 0x10000) || (c > 0x10FFFF))))
+    return (0);
+  (*cp) = c;
+  return (length);
+}
+
+static uint8_t *
+utf8_encode (unsigned long c, uint8_t * p)
+{
+  if (c < 0x80)
+    (*p++) = c;
+  else if (c < 0x800)
+    {
+      (*p++) = (0xC0 | (c >> 6));
+      (*p++) = (0x80 | (c & 0x3F));
+    }
+  else if (c < 0x10000)
+    {
+      (*p++) = (0xE0 | (c >> 12));
+      (*p++) = (0x80 | ((c >> 6) & 0x3F));
+      (*p++) = (0x80 | (c & 0x3F));
+    }
+  else
+    {
+      (*p++) = (0xF0 | (c >> 18));
+      (*p++) = (0x80 | ((c >> 12) & 0x3F));
+      (*p++) = (0x80 | ((c >> 6) & 0x3F));
+      (*p++) = (0x80 | (c & 0x3F));
+    }
+  return (p);
+}
+
+bool
+os_string_p (SCHEME_OBJECT object)
+{
+  return ((LEGACY_STRING_P (object))
+	  || (BYTEVECTOR_P (object))
+	  || (UNICODE_STRING_P (object)));
+}
+
+/* STRING as a C string in UTF-8: in place if it is ASCII, else in space
+   from ALLOCATE.  Legacy strings and bytevectors are passed as bytes.  */
+char *
+string_to_os (SCHEME_OBJECT string, void * (*allocate) (size_t))
+{
+  if (!UNICODE_STRING_P (string))
+    return (STRING_POINTER (string));
+  {
+    unsigned long n = (UNICODE_STRING_CP_LENGTH (string));
+    unsigned int k = (UNICODE_STRING_BYTES_PER_CP (string));
+    uint8_t * p = (UNICODE_STRING_POINTER (string));
+    size_t size = 1;
+    unsigned long i;
+    for (i = 0; (i < n); i += 1)
+      {
+	unsigned long c = (string_code_point (p, k, i));
+	size += ((c < 0x80) ? 1 : (c < 0x800) ? 2 : (c < 0x10000) ? 3 : 4);
+      }
+    if ((k == 1) && (size == (n + 1)) && ((p[n]) == 0))
+      return ((char *) p);
+    {
+      uint8_t * result = (allocate (size));
+      uint8_t * scan = result;
+      for (i = 0; (i < n); i += 1)
+	scan = (utf8_encode ((string_code_point (p, k, i)), scan));
+      (*scan) = 0;
+      return ((char *) result);
+    }
+  }
+}
+
+/* The strings of arguments last until later conversions reuse their
+   space, which is long enough for the primitive that asked.  */
+#define N_OS_STRINGS 16
+
+static void *
+os_string_space (size_t size)
+{
+  static void * spaces [N_OS_STRINGS];
+  static unsigned int next = 0;
+  void ** space = (&spaces[next]);
+  next = ((next + 1) % N_OS_STRINGS);
+  (*space) = (OS_realloc ((*space), size));
+  return (*space);
+}
+
+char *
+os_string_arg (int arg)
+{
+  if (!os_string_p (ARG_REF (arg)))
+    error_wrong_type_arg (arg);
+  return (string_to_os ((ARG_REF (arg)), os_string_space));
+}
+
+/* A C string from the system as a Scheme string, from UTF-8.  Bytes
+   that are not UTF-8 are Latin-1 characters, as before.  */
+static SCHEME_OBJECT
+os_to_string (const char * cp, bool gc_p)
+{
+  const uint8_t * s = ((const uint8_t *) cp);
+  size_t n_bytes = ((cp == 0) ? 0 : (strlen (cp)));
+  unsigned long n = 0;
+  unsigned long max = 0;
+  unsigned long c;
+  size_t i = 0;
+  while (i < n_bytes)
+    {
+      unsigned int length = (utf8_decode ((s + i), (n_bytes - i), (&c)));
+      if (length == 0)
+	{
+	  max = 0;
+	  break;
+	}
+      i += length;
+      n += 1;
+      if (c > max)
+	max = c;
+    }
+  if (max < 0x80)
+    return (gc_p
+	    ? (memory_to_string (n_bytes, cp))
+	    : (memory_to_string_no_gc (n_bytes, cp)));
+  {
+    unsigned int k = ((max < 0x100) ? 1 : (max < 0x10000) ? 2 : 3);
+    size_t data_bytes = ((n * k) + ((k == 1) ? 1 : 0));
+    SCHEME_OBJECT result
+      = (allocate_non_marked_vector (TC_UNICODE_STRING,
+				     (1 + (BYTES_TO_WORDS (data_bytes))),
+				     gc_p));
+    uint8_t * p = (UNICODE_STRING_POINTER (result));
+    memset (p, 0, ((BYTES_TO_WORDS (data_bytes)) * (sizeof (SCHEME_OBJECT))));
+    MEMORY_SET (result, UNICODE_STRING_LENGTH_INDEX, (MAKE_OBJECT (k, n)));
+    for (i = 0; (i < n_bytes); )
+      {
+	i += (utf8_decode ((s + i), (n_bytes - i), (&c)));
+	(*p++) = (c & 0xFF);
+	if (k > 1)
+	  (*p++) = ((c >> 8) & 0xFF);
+	if (k > 2)
+	  (*p++) = ((c >> 16) & 0xFF);
+      }
+    return (result);
+  }
+}
+
 SCHEME_OBJECT
 char_pointer_to_string (const char * cp)
 {
-  return (memory_to_string (((cp == 0) ? 0 : (strlen (cp))), cp));
+  return (os_to_string (cp, true));
 }
 
 SCHEME_OBJECT
 char_pointer_to_string_no_gc (const char * cp)
 {
-  const char * scan = cp;
-  if (scan == 0)
-    scan += 1;
-  else
-    while ((*scan++) != '\0')
-      ;
-  return (memory_to_string_no_gc (((scan - 1) - cp), cp));
+  return (os_to_string (cp, false));
 }
 
 unsigned char *

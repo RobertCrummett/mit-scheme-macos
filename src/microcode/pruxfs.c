@@ -179,7 +179,7 @@ file_attributes_internal (struct stat * s)
     case S_IFLNK:
       VECTOR_SET (result, 0,
 		  (char_pointer_to_string
-		   (OS_file_soft_link_p (STRING_POINTER (ARG_REF (1))))));
+		   (OS_file_soft_link_p (STRING_ARG (1)))));
       break;
 #endif
     default:

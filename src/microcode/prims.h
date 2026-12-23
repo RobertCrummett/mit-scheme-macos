@@ -114,10 +114,8 @@ extern long arg_ascii_integer (int);
    ? (UNSIGNED_FIXNUM_TO_LONG (ARG_REF (arg)))				\
    : ((error_wrong_type_arg (arg)), 0))
 
-#define STRING_ARG(arg)							\
-  ((STRING_P (ARG_REF (arg)))						\
-   ? (STRING_POINTER (ARG_REF (arg)))					\
-   : ((error_wrong_type_arg (arg)), ((char *) 0)))
+/* A string argument for the operating system, in UTF-8 (string.c).  */
+#define STRING_ARG(arg) (os_string_arg (arg))
 
 extern unsigned char * arg_extended_string (unsigned int, unsigned long *);
 
