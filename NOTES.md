@@ -110,7 +110,8 @@ counts the forms, and the file is read again, from a string, to find
 the line. The line editor adds "did you mean" for an unbound name, also
 in the REPL (`error-hint`, `similar-names` in `repl/line-edit.scm`).
 `--debug` starts the error REPL instead. MIT's list of restarts is one
-line (`condition-restarts-message` in `runtime/rep.scm`). `(help)`, in
+line, of at most three (`condition-restarts-message` in
+`runtime/rep.scm`). `(help)`, in
 `repl/line-edit.scm`, lists `apropos`, `pa`, `pp`, `source` (mechanics)
 and the editor's keys.
 
