@@ -105,6 +105,15 @@ mit_scheme = os.path.join(os.path.dirname(sys.argv[1]), "mit-scheme")
 start(mit_scheme)
 send("(+ 1 2)\r"); expect(GREY + rb";Value: " + RESET + rb"3", raw=True)
 finish()
+# An older settings file, with styles time and restarts: no error, and
+# its time style (dim) is used for ";Took".
+with open("old-settings.scm", "w") as f:
+    f.write("(style 'restarts    '())\n(style 'time        '(dim))\n(show-time 0)\n")
+start(mit_scheme, MITSCHEME_REPL_SETTINGS=os.path.abspath("old-settings.scm"))
+send("(+ 1 2)\r"); expect(rb"\x1b\[0;2m;Took ", raw=True)
+finish()
+if b"using the default settings" in everything:
+    sys.exit("old-settings.scm was not taken: %r" % everything[-300:])
 # NO_COLOR: no grey.
 start(mit_scheme, NO_COLOR="1")
 send("(+ 1 2)\r"); expect(rb";Value: 3", raw=True)

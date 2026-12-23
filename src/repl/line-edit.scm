@@ -397,9 +397,12 @@
     (value)
     (error bold red)
     ;; The REPL's own words: ";Value:", ";No return value.", ";Loading",
-    ;; ";Took", ";Did you mean", the restarts, mechanics' #| |#.  Grey as
+    ;; ";Did you mean", mechanics' #| |#; and, with styles of their own
+    ;; (older than note), ";Took" and the list of restarts.  Grey as
     ;; bright-black, not dim, which some terminals ignore.
-    (note bright-black)))
+    (note bright-black)
+    (time bright-black)
+    (restarts bright-black)))
 
 (define color-names '(black red green yellow blue magenta cyan white))
 
@@ -784,9 +787,9 @@
 	       (eq? port the-console-port))
 	  (begin
 	    (fresh-line port)
-	    (editor-repl-note port #t)
+	    (if (style-code 'time) (write-style port 'time))
 	    (write-string (string-append ";Took " (duration-text elapsed)) port)
-	    (editor-repl-note port #f))))))
+	    (if (style-code 'time) (write-style port #f)))))))
 
 ;; Values at the console, with float-digits significant digits if set.
 (define (write-values vals s-expression repl)
@@ -858,12 +861,13 @@
     (lambda (port)
       ;; Also the end of the error's red, if any.
       (if (and (eq? port the-console-port)
-	       (or (style-code 'error) (style-code 'note)))
-	  (write-style port 'note))))
+	       (or (style-code 'error) (style-code 'restarts)))
+	  (write-style port 'restarts))))
    (saved-restarts-message condition)
    (cmdl-message/active
     (lambda (port)
-      (editor-repl-note port #f)))))
+      (if (and (eq? port the-console-port) (style-code 'restarts))
+	  (write-style port #f))))))
 
 ;; Put PROCEDURE in the (runtime rep) variable NAME, unless it is there
 ;; already, and hand SAVE! the procedure it replaces.
