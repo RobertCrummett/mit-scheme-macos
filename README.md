@@ -90,6 +90,10 @@ or saves the picture; from Scheme,
     Ctrl-G       stops a computation (Ctrl-C asks what to do)
     Ctrl-D       on an empty line, exits
 
+Several forms entered at once (on one line, or with Ctrl-J between
+lines) run as one: only the last one's value is shown, and an error
+stops the rest. Sent or pasted text (vim-slime) runs line by line.
+
 `(help)` shows how to look around: `(apropos "integr")` lists the
 names that contain "integr", `(pa procedure)` its parameters,
 `(pp procedure)` its definition, and in mechanics `(source 'name)`

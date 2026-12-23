@@ -104,6 +104,35 @@ finish()
 mit_scheme = os.path.join(os.path.dirname(sys.argv[1]), "mit-scheme")
 start(mit_scheme)
 send("(+ 1 2)\r"); expect(GREY + rb";Value: " + RESET + rb"3", raw=True)
+
+def value(text):
+    # Wait for ";Value: TEXT", and return the text before it, without colours.
+    return SGR.sub(b"", expect(GREY + rb";Value: " + RESET + text, raw=True))
+
+def without(name, text, before):
+    if re.search(text, before):
+        sys.exit("%s: %r in %r" % (name, text, before[-200:]))
+
+# Several forms in one submission run as one: only the last one's value
+# is shown, with no prompt between them.  The user's example, two lines
+# joined by Ctrl-J (typed, so not as Enter):
+send('(display "hello, world")'); time.sleep(0.3)
+send("\n"); time.sleep(0.3)
+send("(newline)\r"); expect(rb"hello, world\r\n;Unspecified return value")
+send("(+ 40 2)\r")
+before = value(rb"42")
+without("one report", rb";Unspecified", before)
+without("no empty prompt", rb"\]=> \r\n", before)
+# A definition is seen by the forms after it, a macro too.
+send("(define a 1) (+ a 1)\r"); without("define", rb";Value: a", value(rb"2"))
+send("(define-syntax add1 (syntax-rules () ((_ x) (+ x 1)))) (add1 41)\r")
+without("define-syntax", rb";Value: add1", value(rb"42"))
+# An error stops the submission: the form after it does not run.
+send('(car 5) (display (string-append "sec" "ond"))\r')
+expect(rb"\x1b\[0;1;31m;The object 5", raw=True)
+send("(+ 1 1)\r"); without("error", rb"second", value(rb"2"))
+# Sent text (vim-slime: LF between the lines): each form still reports.
+send("(+ 1 2)\n(+ 3 4)\n"); value(rb"3"); value(rb"7")
 finish()
 # An older settings file, with styles time and restarts: no error, and
 # its time style (dim) is used for ";Took".
@@ -111,6 +140,10 @@ with open("old-settings.scm", "w") as f:
     f.write("(style 'restarts    '())\n(style 'time        '(dim))\n(show-time 0)\n")
 start(mit_scheme, MITSCHEME_REPL_SETTINGS=os.path.abspath("old-settings.scm"))
 send("(+ 1 2)\r"); expect(rb"\x1b\[0;2m;Took ", raw=True)
+# One ";Took", for the whole submission.
+send("(define b 1) (+ b 1)\r"); expect(rb";Value: 2")
+before = SGR.sub(b"", expect(rb"\x1b\[0;2m;Took ", raw=True))
+without("one ;Took", rb";Took", before)
 finish()
 if b"using the default settings" in everything:
     sys.exit("old-settings.scm was not taken: %r" % everything[-300:])
