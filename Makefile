@@ -64,8 +64,8 @@ $(B)/obj/cmpauxmd.o: src/microcode/cmpauxmd.m4 | $(B)/obj
 # The table of primitives, found in the sources by findprim.
 $(B)/obj/usrdef.c: $(MICROCODE_SOURCES) $(B)/obj/findprim
 	@echo "  findprim"
-	$(Q)cd src/microcode && $(abspath $(B)/obj/findprim) $(MICROCODE:%=%.c) \
-	  cmpauxmd.m4 > $(abspath $@) 2> /dev/null
+	$(Q)cd src/microcode && "$(abspath $(B)/obj/findprim)" $(MICROCODE:%=%.c) \
+	  cmpauxmd.m4 > "$(abspath $@)" 2> /dev/null
 $(B)/obj/usrdef.o: $(B)/obj/usrdef.c src/microcode/*.h Makefile
 	$(Q)$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 $(B)/obj/findprim: src/microcode/findprim.c src/microcode/config.h | $(B)/obj
@@ -93,12 +93,14 @@ $(B)/obj $(LOGS):
 ##### Running Scheme during the build
 
 # $(call scheme,LOG,DIR,OPTIONS,EXPRESSION): evaluate EXPRESSION in DIR,
-# with the microcode OPTIONS, output in build/logs/LOG.log.
+# with the microcode OPTIONS, output in build/logs/LOG.log.  The paths
+# made absolute are quoted, for a clone in a folder whose name has a
+# space ("My Projects").
 define scheme
 @echo "  scheme  $(1)"
-@cd $(2) && echo '$(4)' | nice $(abspath $(ENGINE)) $(3) --batch-mode \
-  --no-init-file > $(abspath $(LOGS))/$(1).log 2>&1 \
-  || { tail -20 $(abspath $(LOGS))/$(1).log; exit 1; }
+@cd $(2) && echo '$(4)' | nice "$(abspath $(ENGINE))" $(3) --batch-mode \
+  --no-init-file > "$(abspath $(LOGS))/$(1).log" 2>&1 \
+  || { tail -20 "$(abspath $(LOGS))/$(1).log"; exit 1; }
 endef
 
 ##### Stage 0: MIT's release, to run the compiler
@@ -122,7 +124,7 @@ $(STAGE0)/lib/all.com: $(B)/downloads/$(STAGE0_TARBALL)
 	  $(foreach d,lib etc runtime sf compiler cref star-parser,mit-scheme-12.1/src/$(d))
 	touch $@
 
-STAGE0_SCHEME := --library $(abspath $(STAGE0)/lib) --band all.com
+STAGE0_SCHEME := --library "$(abspath $(STAGE0)/lib)" --band all.com
 # Upstream's adapter of an older host to this tree's sources (a no-op
 # for 12.1 on 12.1).
 ADAPT := (load "$(abspath src/runtime/host-adapter.scm)")
@@ -170,7 +172,7 @@ $(STAGE1)/.compiled: $(S)/.syntaxed
 
 # Stage 0's runtime with stage 1's compiler, loaded where it is used:
 # stage 0 cannot save a band in a folder whose name is not ASCII.
-STAGE1_SCHEME := --library $(abspath $(STAGE0)/lib) --band runtime.com
+STAGE1_SCHEME := --library "$(abspath $(STAGE0)/lib)" --band runtime.com
 STAGE1_LOAD := (load-option (quote sf)) (with-working-directory-pathname \
   "$(abspath $(STAGE1))/compiler" (lambda () (load "make" (quote (runtime)))))
 
@@ -186,12 +188,12 @@ $(S)/.compiled: $(S)/.syntaxed $(STAGE1)/.compiled
 ##### The bands: saved Scheme worlds
 
 BANDS := $(B)/bands
-NEW_SCHEME = --library $(abspath $(S)) --band $(abspath $(BANDS))/$(1)
+NEW_SCHEME = --library "$(abspath $(S))" --band "$(abspath $(BANDS))/$(1)"
 
 # The runtime, loaded cold from its compiled files.
 $(BANDS)/runtime.com: $(S)/.compiled
 	mkdir -p $(BANDS)
-	$(call scheme,runtime-band,$(S)/runtime,--library $(abspath $(S)) --fasl make.com,(disk-save "$(abspath $@)"))
+	$(call scheme,runtime-band,$(S)/runtime,--library "$(abspath $(S))" --fasl make.com,(disk-save "$(abspath $@)"))
 
 # The runtime with sf and the compiler: upstream's all.com.
 $(BANDS)/compiler.com: $(BANDS)/runtime.com src/optiondb.scm
@@ -264,9 +266,9 @@ bench: all
 	@sh tests/bench.sh
 
 install: all
-	mkdir -p $(PREFIX)/bin
-	cp $(B)/mit-scheme $(PREFIX)/bin/mit-scheme
-	ln -sf mit-scheme $(PREFIX)/bin/mechanics
+	mkdir -p "$(PREFIX)/bin"
+	cp $(B)/mit-scheme "$(PREFIX)/bin/mit-scheme"
+	ln -sf mit-scheme "$(PREFIX)/bin/mechanics"
 
 DIST := mit-scheme-12.1-macos-arm64
 dist: all

@@ -88,9 +88,9 @@ cat > "$s/dash.scm" <<'S'
 	  1))
 S
 check args-dash 0 '' sh -c "\"$bin/mit-scheme\" --args - x --load dash.scm > /dev/null"
-# The program in a folder whose name is not ASCII finds its bands, its
-# files and its window program by its own name.
-moved="$work/dé-θ"
+# The program in a folder whose name is not ASCII and has a space finds
+# its bands, its files and its window program by its own name.
+moved="$work/my dé θ"
 mkdir "$moved"
 cp "$bin/mit-scheme" "$moved/"
 ln -s mit-scheme "$moved/mechanics"
