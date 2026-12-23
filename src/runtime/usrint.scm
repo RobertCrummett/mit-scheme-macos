@@ -326,6 +326,7 @@ USA.
 
 	  (define (write-one val)
 	    (fresh-line port)
+	    (repl-note port #t)
 	    (write-string ";Value" port)
 	    (let ((hash-number (repl-get-hash-number val)))
 	      (if hash-number
@@ -333,23 +334,39 @@ USA.
 		    (write-string " " port)
 		    (write hash-number port))))
 	    (write-string ": " port)
+	    (repl-note port #f)
 	    (write val port))
+
+	  (define (write-note string)
+	    (fresh-line port)
+	    (repl-note port #t)
+	    (write-string string port)
+	    (repl-note port #f))
 
 	  (case (length vals)
 	    ((0)
-	     (fresh-line port)
-	     (write-string ";No values" port))
+	     (write-note ";No values"))
 	    ((1)
 	     (if (and write-result:undefined-value-is-special?
 		      (undefined-value? (car vals)))
-		 (begin
-		   (fresh-line port)
-		   (write-string ";Unspecified return value" port))
+		 (write-note ";Unspecified return value")
 		 (write-one (car vals))))
 	    (else
 	     (for-each write-one vals)))))))
 
 (define write-result:undefined-value-is-special? true)
+
+;;; The REPL's own words, as against what a program writes: ";Value:",
+;;; ";Loading "file"... done" and the like.  (repl-note PORT #t) comes
+;;; before them, (repl-note PORT #f) after; the line editor sets the hook,
+;;; to show them in its note style.  (Escape sequences it writes count in
+;;; a port's bytes written: with-notification takes care.)
+
+(define (repl-note port on?)
+  (if hook/repl-note
+      (hook/repl-note port on?)))
+
+(define hook/repl-note #f)
 
 (define (port/set-default-directory port directory)
   (let ((operation (textual-port-operation port 'set-default-directory)))
@@ -390,17 +407,21 @@ USA.
       (if (or (default-object? thunk) (not thunk))
 	  (let ((port (notification-output-port)))
 	    (fresh-line port)
+	    (repl-note port #t)
 	    (write-notification-prefix port)
-	    (message (wrap-notification-port port)))
+	    (message (wrap-notification-port port))
+	    (repl-note port #f))
 	  (let ((done? #f)
 		(n))
 	    (dynamic-wind
 	     (lambda ()
 	       (let ((port (notification-output-port)))
 		 (fresh-line port)
+		 (repl-note port #t)
 		 (write-notification-prefix port)
 		 (message (wrap-notification-port port))
 		 (write-string "..." port)
+		 (repl-note port #f)
 		 (set! n (output-port/bytes-written port))
 		 unspecific))
 	     (lambda ()
@@ -411,16 +432,20 @@ USA.
 		 (set! done? #t)
 		 v))
 	     (lambda ()
-	       (let ((port (notification-output-port)))
-		 (if (if n
-			 (> (output-port/bytes-written port) n)
-			 (output-port/line-start? port))
+	       (let* ((port (notification-output-port))
+		      (more?
+		       (if n
+			   (> (output-port/bytes-written port) n)
+			   (output-port/line-start? port))))
+		 (repl-note port #t)
+		 (if more?
 		     (begin
 		       (fresh-line port)
 		       (write-notification-prefix port)
 		       (write-string "..." port)))
 		 (set! n)
 		 (write-string (if done? " done" " aborted") port)
+		 (repl-note port #f)
 		 (newline port))))))))
 
 (define-deferred param:hide-notifications?
@@ -431,6 +456,7 @@ USA.
 
 (define (make-wrapped-notification-port-type)
   (make-textual-port-type `((write-char ,operation/write-char)
+			    (char-set ,operation/char-set)
 			    (x-size ,operation/x-size)
 			    (column ,operation/column)
 			    (flush-output ,operation/flush-output)
@@ -444,6 +470,11 @@ USA.
       (if (char=? char #\newline)
 	  (write-notification-prefix port*))
       n)))
+
+;; So that a file name in ";Loading" is written as it is ("é", not
+;; "\xe9;"), as the port it wraps can.
+(define (operation/char-set port)
+  (textual-port-char-set (textual-port-state port)))
 
 (define (operation/x-size port)
   (let ((port* (textual-port-state port)))

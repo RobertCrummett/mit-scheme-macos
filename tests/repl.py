@@ -7,54 +7,107 @@ import os, pty, re, select, sys, time
 with open("é.scm", "w", encoding="utf-8") as f:
     f.write('(define from-file "é")\n')
 
-pid, fd = pty.fork()
-if pid == 0:
-    os.environ["TERM"] = "xterm-256color"
-    os.execv(sys.argv[1], [sys.argv[1], "--no-init-file"])
+SGR = re.compile(rb"\x1b\[[0-9;]*m")
+GREY = rb"\x1b\[0;90m"          # the note style: the REPL's own words
+RESET = rb"\x1b\[0m"
 
-seen = b""
+def start(program, **env):
+    # PROGRAM in a pseudo-terminal, with ENV added to the environment.
+    global pid, fd, seen, everything
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.environ["TERM"] = "xterm-256color"
+        os.environ.update(env)
+        os.execv(program, [program, "--no-init-file"])
+    seen = everything = b""
 
-def expect(pattern):
-    # Wait up to 30 s for PATTERN in the output since the last match.
-    global seen
+def expect(pattern, raw=False):
+    # Wait up to 30 s for PATTERN in the output since the last match: in
+    # the text without its colours, or, if RAW, with them.  Returns what
+    # came before the match (if RAW).
+    global seen, everything
     end = time.time() + 30
-    while not re.search(pattern, seen):
+    while True:
+        m = re.search(pattern, seen if raw else SGR.sub(b"", seen))
+        if m:
+            break
         ready = select.select([fd], [], [], max(0, end - time.time()))[0]
         data = os.read(fd, 65536) if ready else b""
         if not data:
             sys.exit("expected %r, after:\n%s" % (pattern, seen.decode(errors="replace")))
         seen += data
-    seen = seen[re.search(pattern, seen).end():]
+        everything += data
+    if raw:
+        before, seen = seen[:m.start()], seen[m.end():]
+        return before
+    i, n = 0, m.end()            # past the match, in the text with colours
+    while n > 0:
+        e = SGR.match(seen, i)
+        if e:
+            i = e.end()
+        else:
+            i, n = i + 1, n - 1
+    seen = seen[i:]
 
 def send(text):
     os.write(fd, text.encode())
 
+def finish():
+    global everything
+    send("(exit)\r")
+    # Read to the end: Scheme's exit waits until its output is read.
+    end = time.time() + 30
+    while time.time() < end:
+        if select.select([fd], [], [], 1)[0]:
+            try:
+                data = os.read(fd, 65536)
+            except OSError:
+                break
+            if not data:
+                break
+            everything += data
+    code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+    if code:
+        sys.exit("exit code %d" % code)
+
+start(sys.argv[1])
 expect(rb"1 \]=> ")
 send("(define (f x) (* x x))\r"); expect(rb"#\| f \|#")
 send("(f 12)\r"); expect(rb"#\| 144 \|#")
 # Errors are red, and leave the REPL at level 1.
-send("(car 5)\r"); expect(rb"\x1b\[0;1;31m;The object 5, passed as the first")
+send("(car 5)\r"); expect(rb"\x1b\[0;1;31m;The object 5, passed as the first", raw=True)
 expect(rb"1 \]=> ")
-# A name a slip away, and (help).
-send("(lagrange-equation 1)\r"); expect(rb";Did you mean Lagrange-equations\?")
+# A name a slip away, in grey, and (help).
+send("(lagrange-equation 1)\r"); expect(GREY + rb";Did you mean Lagrange-equations\?", raw=True)
 send("(help)\r"); expect(rb"\(source 'name\)"); expect(rb"1 \]=> ")
 # The history: up four times is (f 12).
 send("\x1b[A\x1b[A\x1b[A\x1b[A\r"); expect(rb"#\| 144 \|#")
 # Unicode, and scmutils' printer.
 send("(string-length \"θ̇ λ\")\r"); expect(rb"#\| 4 \|#")
 send("((D (literal-function 'g)) 't)\r"); expect(rb"\(\(D g\) t\)")
-# A file whose name is not ASCII.
-send("(load \"é.scm\")\r"); expect(rb"#\| from-file \|#")
+# A file whose name is not ASCII, and its ";Loading" line in grey.
+send("(load \"é.scm\")\r")
+expect(GREY + re.escape(';Loading "é.scm"...'.encode()), raw=True)
+expect(GREY + rb" done" + RESET, raw=True)
+expect(rb"#\| from-file \|#")
 send("from-file\r"); expect('#| "é" |#'.encode())
-send("(exit)\r")
-# Read to the end: Scheme's exit waits until its output is read.
-end = time.time() + 30
-while time.time() < end:
-    if select.select([fd], [], [], 1)[0]:
-        try:
-            if not os.read(fd, 65536):
-                break
-        except OSError:
-            break
-code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
-sys.exit("exit code %d" % code if code else None)
+# The program's output has no colour; the REPL's words after it are grey.
+send('(display (string-append "pl" "ain"))\r')
+before = expect(rb"plain", raw=True)
+codes = SGR.findall(before)
+if codes and codes[-1] != b"\x1b[0m":
+    sys.exit("display's output is in colour: %r" % before[-40:])
+expect(GREY + rb";No return value\." + RESET, raw=True)
+finish()
+
+# Plain mit-scheme: the ";Value:" label is grey, the value not.
+mit_scheme = os.path.join(os.path.dirname(sys.argv[1]), "mit-scheme")
+start(mit_scheme)
+send("(+ 1 2)\r"); expect(GREY + rb";Value: " + RESET + rb"3", raw=True)
+finish()
+# NO_COLOR: no grey.
+start(mit_scheme, NO_COLOR="1")
+send("(+ 1 2)\r"); expect(rb";Value: 3", raw=True)
+finish()
+if re.search(GREY, everything):
+    sys.exit("grey with NO_COLOR")

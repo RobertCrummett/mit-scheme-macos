@@ -396,8 +396,10 @@
     (hint dim)
     (value)
     (error bold red)
-    (restarts)
-    (time dim)))
+    ;; The REPL's own words: ";Value:", ";No return value.", ";Loading",
+    ;; ";Took", ";Did you mean", the restarts, mechanics' #| |#.  Grey as
+    ;; bright-black, not dim, which some terminals ignore.
+    (note bright-black)))
 
 (define color-names '(black red green yellow blue magenta cyan white))
 
@@ -719,6 +721,7 @@
 ;;; which can take longer than the evaluation itself.
 
 (define rep-environment (->environment '(runtime rep)))
+(define usrint-environment (->environment '(runtime user-interface)))
 (define port-previous
   (environment-lookup (->environment '(runtime port)) 'textual-port-previous))
 (define set-port-previous!
@@ -734,6 +737,13 @@
 (define saved-restarts-message #f)
 (define saved-repl-eval #f)
 (define last-eval-start #f)		;when the evaluation being printed began
+(define after-note #f)			;the style a note gives way to
+
+;; hook/repl-note of (runtime user-interface), which the runtime and
+;; scmutils' printer call around the REPL's own words.
+(define (editor-repl-note port on?)
+  (if (and (eq? port the-console-port) (style-code 'note))
+      (write-style port (if on? 'note after-note))))
 
 (define (timed-repl-eval s-expression environment repl)
   (let ((start (real-time-clock)))
@@ -760,9 +770,13 @@
 		    (and (null? (cdr vals)) (undefined-value? (car vals)))))
 	   unspecific)
 	  ((and (eq? port the-console-port) (style-code 'value))
-	   (dynamic-wind (lambda () (write-style port 'value))
+	   (dynamic-wind (lambda ()
+			   (set! after-note 'value)
+			   (write-style port 'value))
 			 (lambda () (write-values vals s-expression repl))
-			 (lambda () (write-style port #f))))
+			 (lambda ()
+			   (set! after-note #f)
+			   (write-style port #f))))
 	  (else
 	   (write-values vals s-expression repl)))
     (let ((elapsed (and start (- (real-time-clock) start))))
@@ -770,9 +784,9 @@
 	       (eq? port the-console-port))
 	  (begin
 	    (fresh-line port)
-	    (if (style-code 'time) (write-style port 'time))
+	    (editor-repl-note port #t)
 	    (write-string (string-append ";Took " (duration-text elapsed)) port)
-	    (if (style-code 'time) (write-style port #f)))))))
+	    (editor-repl-note port #f))))))
 
 ;; Values at the console, with float-digits significant digits if set.
 (define (write-values vals s-expression repl)
@@ -842,10 +856,14 @@
   (cmdl-message/append
    (cmdl-message/active
     (lambda (port)
+      ;; Also the end of the error's red, if any.
       (if (and (eq? port the-console-port)
-	       (or (style-code 'error) (style-code 'restarts)))
-	  (write-style port 'restarts))))
-   (saved-restarts-message condition)))
+	       (or (style-code 'error) (style-code 'note)))
+	  (write-style port 'note))))
+   (saved-restarts-message condition)
+   (cmdl-message/active
+    (lambda (port)
+      (editor-repl-note port #f)))))
 
 ;; Put PROCEDURE in the (runtime rep) variable NAME, unless it is there
 ;; already, and hand SAVE! the procedure it replaces.
@@ -871,6 +889,7 @@
 		    (lambda (p) (set! saved-repl-message p)))
      (replace-hook! 'hook/repl-eval timed-repl-eval
 		    (lambda (p) (set! saved-repl-eval p)))
+     (environment-assign! usrint-environment 'hook/repl-note editor-repl-note)
      ;; Taken only if free: the Emacs interface uses it too.
      (if (not (environment-lookup rep-environment 'hook/error-decision))
 	 (environment-assign! rep-environment 'hook/error-decision
@@ -884,6 +903,9 @@
 		    saved-restarts-message)
      (restore-hook! 'make-repl-message colored-repl-message saved-repl-message)
      (restore-hook! 'hook/repl-eval timed-repl-eval saved-repl-eval)
+     (if (eq? (environment-lookup usrint-environment 'hook/repl-note)
+	      editor-repl-note)
+	 (environment-assign! usrint-environment 'hook/repl-note #f))
      (restore-hook! 'hook/error-decision editor-error-decision #f))))
 
 ;;;; Did you mean
@@ -901,11 +923,11 @@
 	(if (pair? names)
 	    (begin
 	      (fresh-line port)
-	      (if (style-code 'hint) (write-style port 'hint))
+	      (editor-repl-note port #t)
 	      (write-string ";Did you mean " port)
 	      (write-string (names-text names) port)
 	      (write-string "?" port)
-	      (if (style-code 'hint) (write-style port #f)))))))
+	      (editor-repl-note port #f))))))
 
 (define (error-hint condition)		;for scripts: "did you mean for?"
   (and (eq? (condition/type condition) condition-type:unbound-variable)

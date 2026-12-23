@@ -98,7 +98,12 @@ mean" of the names a slip away.
 After an error the same prompt comes back, as in Python; for MIT
 Scheme's own `2 error>` levels and debugger, put `(error-levels #t)` in
 `~/.mit-scheme/repl-settings.scm`, which also takes `(colors #f)`,
-`(float-digits 6)` and `(math-display #t)`. The history is in
+`(float-digits 6)`, `(math-display #t)` and styles, as
+`(style 'note '(dim))`. `note` is the grey of the REPL's own words
+(`;Value:`, `;No return value.`, `;Loading`, `;Did you mean`), apart from
+values and what programs write; the others are `prompt`, `keyword`,
+`definition`, `string`, `number`, `quoted`, `comment`, `paren-match`,
+`hint`, `value` and `error`. The history is in
 `~/.mit-scheme/repl-history`. `NO_COLOR=1` turns colours off, and
 `MITSCHEME_PLAIN_REPL=1` the editor. A file `~/.scheme.init` is loaded
 when the REPL starts.
