@@ -199,7 +199,9 @@ USA.
 		      ;; Inform the port that the default directory has changed.
 		      (port/set-default-directory port
 						  (working-directory-pathname))))
-		   message)))))
+		   (if (string? message)
+		       (cmdl-message/note message)
+		       message))))))
 	 values
        (lambda ()
 	 (restart/put! (first-bound-restart) cmdl-abort-restart-tag cmdl)
@@ -303,6 +305,17 @@ USA.
 		    (write-string ";" port)
 		    (write-string string port))
 		  strings)))))
+
+;; The REPL's own words, as ";Quit!": in the note style (grey) at a terminal.
+(define ((cmdl-message/note string) cmdl)
+  (let ((port (cmdl/port cmdl)))
+    (with-output-port-terminal-mode port 'cooked
+      (lambda ()
+	(fresh-line port)
+	(repl-note port #t)
+	(write-string ";" port)
+	(write-string string port)
+	(repl-note port #f)))))
 
 (define ((cmdl-message/active actor) cmdl)
   (let ((port (cmdl/port cmdl)))

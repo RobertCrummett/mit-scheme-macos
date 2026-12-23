@@ -5500,7 +5500,8 @@ USA.
 	  repl-note)
   (export (runtime rep)
 	  port/set-default-environment
-	  port/write-values)
+	  port/write-values
+	  repl-note)
   (export (runtime rep)
 	  port/set-default-directory)
   (export (runtime debugger-command-loop)

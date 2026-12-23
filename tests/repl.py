@@ -101,7 +101,23 @@ before = expect(rb"plain", raw=True)
 codes = SGR.findall(before)
 if codes and codes[-1] != b"\x1b[0m":
     sys.exit("display's output is in colour: %r" % before[-40:])
-expect(GREY + rb";No return value\." + RESET, raw=True)
+# ";No return value." on a line of its own after the output, and with no
+# empty line above it after none.
+before = expect(GREY + rb";No return value\." + RESET, raw=True)
+if SGR.sub(b"", before) != b"\r\n":
+    sys.exit("not on the next line: %r" % before)
+send("(if #f #f)\r")
+before = expect(GREY + rb";No return value\." + RESET, raw=True)
+if before.endswith(b"\n\r\n"):
+    sys.exit("an empty line before ;No return value.: %r" % before[-40:])
+# Aborts are the REPL's own words too: Ctrl-G, too deep a recursion, and
+# the restart to the top level.
+send("(let loop () (loop))\r"); time.sleep(0.5); send("\x07")
+expect(GREY + rb";Quit!" + RESET, raw=True)
+send("(define (deep n) (+ 1 (deep n)))\r"); expect(rb"#\| deep \|#")
+send("(deep 1)\r")
+expect(GREY + rb";Aborting!: maximum recursion depth exceeded" + RESET, raw=True)
+send("(restart 1)\r"); expect(GREY + rb";Abort!" + RESET, raw=True)
 finish()
 # The farewell at exit is grey too.
 if not re.search(GREY + rb"[^\x1b\r\n]+" + RESET + rb"\r\n$", everything):
