@@ -111,9 +111,12 @@ USA.
 
 (define (disk-save-filename filename)
   (if (implemented-primitive-procedure? (ucode-primitive dump-band* 2))
+      ;; The name in UTF-8, as the system takes names (STRING_ARG
+      ;; converts the others): copied as characters, a name that was
+      ;; not ASCII named another file, or none.
       (let* ((pathname (merge-pathnames filename))
-	     (namestring (->namestring pathname))
-	     (n (string-length namestring))
+	     (namestring (string->utf8 (->namestring pathname)))
+	     (n (bytevector-length namestring))
 	     (cell
 	      (make-gc-finalized-object disk-save-filenames
 		(lambda (p)

@@ -161,23 +161,26 @@ $(S)/.syntaxed: $(BOOT_SOURCES) $(STAGE0)/lib/all.com | $(ENGINE) $(LOGS)
 # in a register across a call that can lose it), so nothing of it is
 # kept: stage 1 only compiles everything again.
 STAGE1 := $(B)/stage1
-$(STAGE1)/compiler.com: $(S)/.syntaxed
+$(STAGE1)/.compiled: $(S)/.syntaxed
 	rm -rf $(STAGE1) && mkdir -p $(STAGE1)
 	rsync -a $(BOOT_DIRS:%=$(S)/%) $(STAGE1)/
 	cp src/optiondb.scm $(STAGE1)/
 	$(call scheme,stage1-compile,$(STAGE1)/compiler,$(STAGE0_SCHEME),(begin $(ADAPT) (load "compiler.cbf")))
-	$(call scheme,stage1-band,$(STAGE1),--library $(abspath $(STAGE0)/lib) --band runtime.com,\
-	  (begin (load-option (quote sf)) (with-working-directory-pathname "compiler" (lambda () (load "make" (quote (runtime))))) (disk-save "compiler.com")))
+	touch $@
 
-STAGE1_SCHEME := --library $(abspath $(STAGE0)/lib) --band $(abspath $(STAGE1)/compiler.com)
+# Stage 0's runtime with stage 1's compiler, loaded where it is used:
+# stage 0 cannot save a band in a folder whose name is not ASCII.
+STAGE1_SCHEME := --library $(abspath $(STAGE0)/lib) --band runtime.com
+STAGE1_LOAD := (load-option (quote sf)) (with-working-directory-pathname \
+  "$(abspath $(STAGE1))/compiler" (lambda () (load "make" (quote (runtime)))))
 
 # Compile runtime, sf, compiler and cref with stage 1, all of them.
-$(S)/.compiled: $(S)/.syntaxed $(STAGE1)/compiler.com
+$(S)/.compiled: $(S)/.syntaxed $(STAGE1)/.compiled
 	find $(BOOT_DIRS:%=$(S)/%) \( -name '*.com' -o -name '*.bci' \) -delete
-	$(call scheme,compile-runtime,$(S)/runtime,$(STAGE1_SCHEME),(load "runtime.cbf"))
-	$(call scheme,compile-sf,$(S)/sf,$(STAGE1_SCHEME),(load "sf.cbf"))
-	$(call scheme,compile-compiler,$(S)/compiler,$(STAGE1_SCHEME),(load "compiler.cbf"))
-	$(call scheme,compile-cref,$(S)/cref,$(STAGE1_SCHEME),(load "cref.cbf"))
+	$(call scheme,compile-runtime,$(S)/runtime,$(STAGE1_SCHEME),(begin $(STAGE1_LOAD) (load "runtime.cbf")))
+	$(call scheme,compile-sf,$(S)/sf,$(STAGE1_SCHEME),(begin $(STAGE1_LOAD) (load "sf.cbf")))
+	$(call scheme,compile-compiler,$(S)/compiler,$(STAGE1_SCHEME),(begin $(STAGE1_LOAD) (load "compiler.cbf")))
+	$(call scheme,compile-cref,$(S)/cref,$(STAGE1_SCHEME),(begin $(STAGE1_LOAD) (load "cref.cbf")))
 	touch $@
 
 ##### The bands: saved Scheme worlds

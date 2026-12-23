@@ -115,6 +115,9 @@
 				(lambda (port)
 				  (run-shell-command "ls λ.txt" 'output port)))
 			      0))
+(disk-save "band-θ.com")
+(check 'utf8-disk-save (file-exists? "band-θ.com"))
+(delete-file "band-θ.com")
 ;;; A lone surrogate has no UTF-8: refused, as by string->utf8.
 (check 'utf8-surrogate
        (string? (error-report

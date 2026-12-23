@@ -22,7 +22,9 @@ branch's history). Never ship the book (*SICM*) or its text.
    a copy of `src`, with upstream's scripts (`*.sf`).
 3. **Stage 1**: stage 0 compiles this tree's compiler (`build/stage1`).
    Stage 0's compiled code has the first bug below, so stage 1 only
-   compiles; nothing of stage 0 is kept.
+   compiles; nothing of stage 0 is kept. Stage 1 is loaded into stage
+   0's runtime for each use, not saved as a band: stage 0's `disk-save`
+   fails in a folder whose name is not ASCII.
 4. Stage 1 compiles everything (`*.cbf`); the runtime is cold-loaded
    from its files into `runtime.com`, then `compiler.com` (with sf and
    the compiler, upstream's `all.com`) compiles sos and the R7RS
@@ -97,8 +99,10 @@ UTF-8 (a string with a lone surrogate is refused, as by
 bytes per character: code that checks for a legacy string (`STRING_P`)
 or reserves space from `strlen` must not take it. `os_string_words`
 gives the space; `LOAD-BAND` takes its name, which is the program's
-path when the band is built in, through `STRING_ARG`. The tests run a
-copy of the program from a folder named `dé-θ`.
+path when the band is built in, through `STRING_ARG`; `disk-save`
+passes its name as UTF-8 (`runtime/savres.scm`). The tests run a copy
+of the program from a folder named `dé-θ` and save a band as
+`band-θ.com`.
 
 ## Native code under W^X
 
