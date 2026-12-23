@@ -9,8 +9,7 @@ branch's history). Never ship the book (*SICM*) or its text.
 ## The build
 
 `make` runs these steps, each redone only when its inputs change
-(logs in `build/logs`; about two minutes from nothing, seconds after a
-change to a few files):
+(logs in `build/logs`; about two minutes from nothing):
 
 1. The microcode (`src/microcode`, C): a plain list of sources in the
    Makefile, with `config.h` committed (what the release's `configure
@@ -35,9 +34,17 @@ change to a few files):
 6. The program: the microcode, the window code and `build/files.tar`
    linked into `build/mit-scheme`.
 
-The Scheme steps run on `build/obj/scheme`, the program without its
-files, and are not redone when only the C code changes (`make clean`
-if that ever matters).
+MIT's scripts redo a file only if it is newer than its output, which
+misses changes that reach other files: a definition they integrate, a
+macro, a record type, or the compiler itself. So the Makefile redoes a
+whole group from a fresh copy when any of its files changes (or is
+deleted): runtime, sf, compiler and cref together, with stage 1 and
+everything after them; sos and libraries; scmutils. A change to C code
+relinks in seconds; one to the runtime or the compiler takes as long
+as a full build less the microcode (100 s), one to scmutils,
+`src/bands`, sos or the libraries about 20 s. The Scheme steps run on `build/obj/scheme`, the
+program without its files, and are not redone when only the C code
+changes (`make clean` if that ever matters).
 
 ## One program
 
@@ -67,9 +74,11 @@ which no real file can be, so `fasl.c` tries real files first.
 `microcode/option.c` takes its options from anywhere before the
 script. (Upstream stopped at the first option it did not know, so in
 `--no-init-file --quiet` the `--quiet` reached the runtime, which only
-warned "Unhandled command line options".) The first argument that is
-not an option, nor an argument of `--load`, `--eval` or `--args`, is a
-script: it runs in batch mode (`runtime/command-line.scm`), its
+warned "Unhandled command line options".) It knows the runtime's
+options too, and an option neither has is an error (exit code 1). An
+option is an argument that starts with `-` and is not just `-`, as in
+the runtime. The first argument that is not an option, nor an argument
+of `--load`, `--eval` or `--args`, is a script: it runs in batch mode (`runtime/command-line.scm`), its
 arguments are `(command-line-arguments)`, an error it does not handle
 ends it with exit code 14, and `#!` at the start of a line is read as a
 comment (`runtime/reader.scm`). Output to a closed pipe ends the
@@ -82,8 +91,14 @@ Scheme keeps strings in one, two or three bytes per character, and the
 microcode gave them to the system as they were: "é.scm" reached it as
 the Latin-1 byte E9, and wider strings were refused. Now `STRING_ARG`
 and the subprocess primitives convert strings that are not ASCII to
-UTF-8, and C strings from the system are read as UTF-8
-(`microcode/string.c`).
+UTF-8 (a string with a lone surrogate is refused, as by
+`string->utf8`), and C strings from the system are read as UTF-8
+(`microcode/string.c`). So a C string can become a string of 1, 2 or 3
+bytes per character: code that checks for a legacy string (`STRING_P`)
+or reserves space from `strlen` must not take it. `os_string_words`
+gives the space; `LOAD-BAND` takes its name, which is the program's
+path when the band is built in, through `STRING_ARG`. The tests run a
+copy of the program from a folder named `dé-θ`.
 
 ## Native code under W^X
 

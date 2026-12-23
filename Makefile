@@ -51,7 +51,7 @@ CFLAGS := -O3 -flto -frounding-math -fno-builtin-floor -Wall -Wempty-body \
 LDFLAGS := -O3 -flto
 LIBS := -framework CoreFoundation -lncurses -lm
 
-$(B)/obj/%.o: src/microcode/%.c src/microcode/*.h | $(B)/obj
+$(B)/obj/%.o: src/microcode/%.c src/microcode/*.h Makefile | $(B)/obj
 	@echo "  cc      $<"
 	$(Q)$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
@@ -66,9 +66,9 @@ $(B)/obj/usrdef.c: $(MICROCODE_SOURCES) $(B)/obj/findprim
 	@echo "  findprim"
 	$(Q)cd src/microcode && $(abspath $(B)/obj/findprim) $(MICROCODE:%=%.c) \
 	  cmpauxmd.m4 > $(abspath $@) 2> /dev/null
-$(B)/obj/usrdef.o: $(B)/obj/usrdef.c
+$(B)/obj/usrdef.o: $(B)/obj/usrdef.c src/microcode/*.h Makefile
 	$(Q)$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
-$(B)/obj/findprim: src/microcode/findprim.c | $(B)/obj
+$(B)/obj/findprim: src/microcode/findprim.c src/microcode/config.h | $(B)/obj
 	$(Q)$(CC) $(CPPFLAGS) -O2 -o $@ $<
 
 # The graphics windows' program, part of the same executable.
@@ -93,15 +93,12 @@ $(B)/obj $(LOGS):
 ##### Running Scheme during the build
 
 # $(call scheme,LOG,DIR,OPTIONS,EXPRESSION): evaluate EXPRESSION in DIR,
-# with the microcode OPTIONS, output in build/logs/LOG.log.  Scheme only
-# warns about options it does not know, so that warning is an error here.
+# with the microcode OPTIONS, output in build/logs/LOG.log.
 define scheme
 @echo "  scheme  $(1)"
 @cd $(2) && echo '$(4)' | nice $(abspath $(ENGINE)) $(3) --batch-mode \
   --no-init-file > $(abspath $(LOGS))/$(1).log 2>&1 \
   || { tail -20 $(abspath $(LOGS))/$(1).log; exit 1; }
-@! grep -q "Unhandled command line options" $(LOGS)/$(1).log \
-  || { echo "$(1): Scheme ignored options"; exit 1; }
 endef
 
 ##### Stage 0: MIT's release, to run the compiler
@@ -132,20 +129,27 @@ ADAPT := (load "$(abspath src/runtime/host-adapter.scm)")
 
 ##### The Scheme system, compiled from src/ in build/scheme
 
-# The Scheme folders, copied to build/scheme, where MIT's scripts syntax
-# (sf) and compile (cf) them in place.  build/scheme is also the
-# library folder while the bands are made.
-SCHEME_DIRS := runtime sf compiler cref sos libraries
-SCHEME_SOURCES := $(shell find $(SCHEME_DIRS:%=src/%) src/optiondb.scm -type f)
+# The Scheme folders are copied to build/scheme, where MIT's scripts
+# syntax (sf) and compile (cf) them in place; it is also the library
+# folder while the bands are made.  Those scripts redo a file only if it
+# is newer than its output, which misses a change to a definition,
+# macro or record that other files use, or to the compiler: so a change
+# to any file of a group redoes the whole group from a fresh copy.  The
+# groups are runtime, sf, compiler and cref, which make the compiler;
+# sos and libraries; scmutils.  A group's folders are among its
+# prerequisites too, for a file deleted.  (The compiler's links to
+# make.bin and make.com point to files it makes.)
+sources = $(shell find $(1) ! -name make.bin ! -name make.com)
+BOOT_DIRS := runtime sf compiler cref
+BOOT_SOURCES := $(call sources,$(BOOT_DIRS:%=src/%))
+EXTRA_DIRS := sos libraries
+EXTRA_SOURCES := $(call sources,$(EXTRA_DIRS:%=src/%))
 S := $(B)/scheme
 
-$(S)/.copied: $(SCHEME_SOURCES)
-	mkdir -p $(S)
-	rsync -a $(SCHEME_DIRS:%=src/%) src/optiondb.scm $(S)/
-	touch $@
-
 # Syntax runtime, sf, compiler and cref, with stage 0.
-$(S)/.syntaxed: $(S)/.copied $(STAGE0)/lib/all.com | $(ENGINE) $(LOGS)
+$(S)/.syntaxed: $(BOOT_SOURCES) $(STAGE0)/lib/all.com | $(ENGINE) $(LOGS)
+	rm -rf $(BOOT_DIRS:%=$(S)/%) && mkdir -p $(S)
+	rsync -a --delete $(BOOT_DIRS:%=src/%) $(S)/
 	$(call scheme,syntax-runtime,$(S)/runtime,$(STAGE0_SCHEME),(begin $(ADAPT) (load "runtime.sf")))
 	$(call scheme,syntax-sf,$(S)/sf,$(STAGE0_SCHEME),(begin $(ADAPT) (load "sf.sf")))
 	$(call scheme,syntax-compiler,$(S)/compiler,$(STAGE0_SCHEME),(begin $(ADAPT) (load "compiler.sf")))
@@ -158,8 +162,8 @@ $(S)/.syntaxed: $(S)/.copied $(STAGE0)/lib/all.com | $(ENGINE) $(LOGS)
 # kept: stage 1 only compiles everything again.
 STAGE1 := $(B)/stage1
 $(STAGE1)/compiler.com: $(S)/.syntaxed
-	mkdir -p $(STAGE1)
-	rsync -a --exclude '*.com' --exclude '*.bci' $(S)/compiler $(S)/sf $(S)/cref $(S)/runtime $(STAGE1)/
+	rm -rf $(STAGE1) && mkdir -p $(STAGE1)
+	rsync -a $(BOOT_DIRS:%=$(S)/%) $(STAGE1)/
 	cp src/optiondb.scm $(STAGE1)/
 	$(call scheme,stage1-compile,$(STAGE1)/compiler,$(STAGE0_SCHEME),(begin $(ADAPT) (load "compiler.cbf")))
 	$(call scheme,stage1-band,$(STAGE1),--library $(abspath $(STAGE0)/lib) --band runtime.com,\
@@ -167,8 +171,9 @@ $(STAGE1)/compiler.com: $(S)/.syntaxed
 
 STAGE1_SCHEME := --library $(abspath $(STAGE0)/lib) --band $(abspath $(STAGE1)/compiler.com)
 
-# Compile runtime, sf, compiler and cref with stage 1.
+# Compile runtime, sf, compiler and cref with stage 1, all of them.
 $(S)/.compiled: $(S)/.syntaxed $(STAGE1)/compiler.com
+	find $(BOOT_DIRS:%=$(S)/%) \( -name '*.com' -o -name '*.bci' \) -delete
 	$(call scheme,compile-runtime,$(S)/runtime,$(STAGE1_SCHEME),(load "runtime.cbf"))
 	$(call scheme,compile-sf,$(S)/sf,$(STAGE1_SCHEME),(load "sf.cbf"))
 	$(call scheme,compile-compiler,$(S)/compiler,$(STAGE1_SCHEME),(load "compiler.cbf"))
@@ -186,12 +191,15 @@ $(BANDS)/runtime.com: $(S)/.compiled
 	$(call scheme,runtime-band,$(S)/runtime,--library $(abspath $(S)) --fasl make.com,(disk-save "$(abspath $@)"))
 
 # The runtime with sf and the compiler: upstream's all.com.
-$(BANDS)/compiler.com: $(BANDS)/runtime.com
+$(BANDS)/compiler.com: $(BANDS)/runtime.com src/optiondb.scm
+	cp src/optiondb.scm $(S)/
 	$(call scheme,compiler-band,$(S),$(call NEW_SCHEME,runtime.com),\
 	  (begin (load-option (quote compiler)) (load-option (quote sf)) (disk-save "$(abspath $@)")))
 
 # sos and the R7RS libraries, compiled by the new system.
-$(S)/.compiled-extras: $(BANDS)/compiler.com
+$(S)/.compiled-extras: $(EXTRA_SOURCES) $(BANDS)/compiler.com
+	rm -rf $(EXTRA_DIRS:%=$(S)/%)
+	rsync -a --delete $(EXTRA_DIRS:%=src/%) $(S)/
 	$(call scheme,compile-sos,$(S)/sos,$(call NEW_SCHEME,compiler.com),(load "compile"))
 	$(call scheme,compile-libraries,$(S)/libraries,$(call NEW_SCHEME,compiler.com),(load "compile"))
 	touch $@
@@ -206,10 +214,10 @@ $(BANDS)/all.com: $(BANDS)/compiler.com $(S)/.compiled-extras src/bands/all.scm 
 	  (begin (load "$(abspath src/bands/all.scm)") (disk-save "$(abspath $@)")))
 
 # scmutils, compiled by the new system.
-SCMUTILS_SOURCES := $(shell find src/scmutils -type f)
+SCMUTILS_SOURCES := $(call sources,src/scmutils)
 $(B)/scmutils/.compiled: $(SCMUTILS_SOURCES) $(BANDS)/all.com
-	mkdir -p $(B)/scmutils
-	rsync -a src/scmutils/ $(B)/scmutils/
+	rm -rf $(B)/scmutils && mkdir -p $(B)/scmutils
+	rsync -a --delete src/scmutils/ $(B)/scmutils/
 	$(call scheme,scmutils-compile,$(B)/scmutils,$(call NEW_SCHEME,all.com),(load "compile"))
 	touch $@
 

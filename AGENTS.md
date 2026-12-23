@@ -1,4 +1,4 @@
-# CLAUDE.md
+# Notes for coding agents
 
 MIT/GNU Scheme 12.1 + scmutils for macOS on Apple silicon, built as one
 program, `build/mit-scheme` (and the link `build/mechanics`).
@@ -6,7 +6,8 @@ README.md is for users, NOTES.md for maintainers.
 
 ## Commands
 
-    make              build (about 2 min from nothing; seconds after small changes)
+    make              build: about 2 min from nothing, as long after a change
+                      to the runtime or compiler, seconds after one to C code
     make check        quick tests, seconds
     make test         all tests, about a minute; 95/96 upstream files pass
     make bench        start-up and scmutils timings
@@ -37,9 +38,14 @@ output: `build/test`.
 - **Bootstrap**: stage 0 (MIT's release, downloaded) only syntaxes and
   compiles stage 1; stage 1 compiles everything.
 - **Options**: the microcode takes its options anywhere before a script
-  name; the runtime only *warns* about unknown options, so the Makefile
-  treats "Unhandled command line options" as an error. Its list of
-  runtime options with arguments (`option.c`) must match
+  name and rejects any option it and the runtime do not know. Its list
+  of the runtime's options (`runtime_options` in `option.c`) must match
   `runtime/command-line.scm`.
+- **Strings from C** may have 1, 2 or 3 bytes per character (UTF-8 is
+  decoded): never check them with `STRING_P` or size them by `strlen`;
+  use `STRING_ARG` and `os_string_words` (NOTES.md, "Names in UTF-8").
+- **Incremental builds** redo a whole group of Scheme files when one
+  changes (NOTES.md, "The build"): do not make the Makefile rely on
+  sf's or cf's per-file dates.
 - Band code that is loaded, not compiled into the runtime, must call
   primitives with `make-primitive-procedure`, not `ucode-primitive`.
