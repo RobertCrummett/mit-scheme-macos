@@ -19,7 +19,8 @@ export MACOSX_DEPLOYMENT_TARGET = 11.0
 
 B := build
 LOGS := $(B)/logs
-# Commands are shown in short; "make V=1" shows them in full.
+# Commands are shown in short, one line each; "make V=1" shows them in
+# full.  A fresh build prints no warnings: keep it so.
 Q := $(if $(V),,@)
 
 .PHONY: all check test bench install dist clean
@@ -88,7 +89,7 @@ $(ENGINE): $(OBJECTS)
 	$(Q)$(CC) $(LDFLAGS) -o $@ $^ $(LIBS) $(FRAMEWORKS)
 
 $(B)/obj $(LOGS):
-	mkdir -p $@
+	$(Q)mkdir -p $@
 
 ##### Running Scheme during the build
 
@@ -111,18 +112,20 @@ STAGE0_URL := https://ftp.gnu.org/gnu/mit-scheme/stable.pkg/12.1/$(STAGE0_TARBAL
 STAGE0_SHA256 := 708ffec51843adbc77873fc18dd3bafc4bd94c96a8ad5be3010ff591d84a2a8b
 
 $(B)/downloads/$(STAGE0_TARBALL):
-	mkdir -p $(@D)
-	curl -fL --retry 2 -o $@.part $(STAGE0_URL)
-	echo "$(STAGE0_SHA256)  $@.part" | shasum -a 256 -c --quiet
-	mv $@.part $@
+	@echo "  fetch   $(STAGE0_URL)"
+	$(Q)mkdir -p $(@D)
+	$(Q)curl -fsSL --retry 2 -o $@.part $(STAGE0_URL)
+	$(Q)echo "$(STAGE0_SHA256)  $@.part" | shasum -a 256 -c --quiet
+	$(Q)mv $@.part $@
 
 # Its band, all.com (runtime, sf and compiler), and the options its
 # scripts load.
 $(STAGE0)/lib/all.com: $(B)/downloads/$(STAGE0_TARBALL)
-	rm -rf $(STAGE0) && mkdir -p $(STAGE0)
-	tar -xzf $< -C $(STAGE0) --strip-components 2 \
+	@echo "  untar   $(STAGE0)"
+	$(Q)rm -rf $(STAGE0) && mkdir -p $(STAGE0)
+	$(Q)tar -xzf $< -C $(STAGE0) --strip-components 2 \
 	  $(foreach d,lib etc runtime sf compiler cref star-parser,mit-scheme-12.1/src/$(d))
-	touch $@
+	$(Q)touch $@
 
 STAGE0_SCHEME := --library "$(abspath $(STAGE0)/lib)" --band all.com
 # Upstream's adapter of an older host to this tree's sources (a no-op
@@ -150,13 +153,13 @@ S := $(B)/scheme
 
 # Syntax runtime, sf, compiler and cref, with stage 0.
 $(S)/.syntaxed: $(BOOT_SOURCES) $(STAGE0)/lib/all.com | $(ENGINE) $(LOGS)
-	rm -rf $(BOOT_DIRS:%=$(S)/%) && mkdir -p $(S)
-	rsync -a --delete $(BOOT_DIRS:%=src/%) $(S)/
+	$(Q)rm -rf $(BOOT_DIRS:%=$(S)/%) && mkdir -p $(S)
+	$(Q)rsync -a --delete $(BOOT_DIRS:%=src/%) $(S)/
 	$(call scheme,syntax-runtime,$(S)/runtime,$(STAGE0_SCHEME),(begin $(ADAPT) (load "runtime.sf")))
 	$(call scheme,syntax-sf,$(S)/sf,$(STAGE0_SCHEME),(begin $(ADAPT) (load "sf.sf")))
 	$(call scheme,syntax-compiler,$(S)/compiler,$(STAGE0_SCHEME),(begin $(ADAPT) (load "compiler.sf")))
 	$(call scheme,syntax-cref,$(S)/cref,$(STAGE0_SCHEME),(begin $(ADAPT) (load "cref.sf")))
-	touch $@
+	$(Q)touch $@
 
 # Stage 1: this tree's compiler, compiled by stage 0's.  Stage 0's code
 # has a bug of the AArch64 compiler this tree fixes (a loop counter kept
@@ -164,11 +167,11 @@ $(S)/.syntaxed: $(BOOT_SOURCES) $(STAGE0)/lib/all.com | $(ENGINE) $(LOGS)
 # kept: stage 1 only compiles everything again.
 STAGE1 := $(B)/stage1
 $(STAGE1)/.compiled: $(S)/.syntaxed
-	rm -rf $(STAGE1) && mkdir -p $(STAGE1)
-	rsync -a $(BOOT_DIRS:%=$(S)/%) $(STAGE1)/
-	cp src/optiondb.scm $(STAGE1)/
+	$(Q)rm -rf $(STAGE1) && mkdir -p $(STAGE1)
+	$(Q)rsync -a $(BOOT_DIRS:%=$(S)/%) $(STAGE1)/
+	$(Q)cp src/optiondb.scm $(STAGE1)/
 	$(call scheme,stage1-compile,$(STAGE1)/compiler,$(STAGE0_SCHEME),(begin $(ADAPT) (load "compiler.cbf")))
-	touch $@
+	$(Q)touch $@
 
 # Stage 0's runtime with stage 1's compiler, loaded where it is used:
 # stage 0 cannot save a band in a folder whose name is not ASCII.
@@ -178,12 +181,12 @@ STAGE1_LOAD := (load-option (quote sf)) (with-working-directory-pathname \
 
 # Compile runtime, sf, compiler and cref with stage 1, all of them.
 $(S)/.compiled: $(S)/.syntaxed $(STAGE1)/.compiled
-	find $(BOOT_DIRS:%=$(S)/%) \( -name '*.com' -o -name '*.bci' \) -delete
+	$(Q)find $(BOOT_DIRS:%=$(S)/%) \( -name '*.com' -o -name '*.bci' \) -delete
 	$(call scheme,compile-runtime,$(S)/runtime,$(STAGE1_SCHEME),(begin $(STAGE1_LOAD) (load "runtime.cbf")))
 	$(call scheme,compile-sf,$(S)/sf,$(STAGE1_SCHEME),(begin $(STAGE1_LOAD) (load "sf.cbf")))
 	$(call scheme,compile-compiler,$(S)/compiler,$(STAGE1_SCHEME),(begin $(STAGE1_LOAD) (load "compiler.cbf")))
 	$(call scheme,compile-cref,$(S)/cref,$(STAGE1_SCHEME),(begin $(STAGE1_LOAD) (load "cref.cbf")))
-	touch $@
+	$(Q)touch $@
 
 ##### The bands: saved Scheme worlds
 
@@ -192,39 +195,39 @@ NEW_SCHEME = --library "$(abspath $(S))" --band "$(abspath $(BANDS))/$(1)"
 
 # The runtime, loaded cold from its compiled files.
 $(BANDS)/runtime.com: $(S)/.compiled
-	mkdir -p $(BANDS)
+	$(Q)mkdir -p $(BANDS)
 	$(call scheme,runtime-band,$(S)/runtime,--library "$(abspath $(S))" --fasl make.com,(disk-save "$(abspath $@)"))
 
 # The runtime with sf and the compiler: upstream's all.com.
 $(BANDS)/compiler.com: $(BANDS)/runtime.com src/optiondb.scm
-	cp src/optiondb.scm $(S)/
+	$(Q)cp src/optiondb.scm $(S)/
 	$(call scheme,compiler-band,$(S),$(call NEW_SCHEME,runtime.com),\
 	  (begin (load-option (quote compiler)) (load-option (quote sf)) (disk-save "$(abspath $@)")))
 
 # sos and the R7RS libraries, compiled by the new system.
 $(S)/.compiled-extras: $(EXTRA_SOURCES) $(BANDS)/compiler.com
-	rm -rf $(EXTRA_DIRS:%=$(S)/%)
-	rsync -a --delete $(EXTRA_DIRS:%=src/%) $(S)/
+	$(Q)rm -rf $(EXTRA_DIRS:%=$(S)/%)
+	$(Q)rsync -a --delete $(EXTRA_DIRS:%=src/%) $(S)/
 	$(call scheme,compile-sos,$(S)/sos,$(call NEW_SCHEME,compiler.com),(load "compile"))
 	$(call scheme,compile-libraries,$(S)/libraries,$(call NEW_SCHEME,compiler.com),(load "compile"))
-	touch $@
+	$(Q)touch $@
 
 # What mit-scheme starts with: the compiler, the line editor and the
 # graphics device.
 $(BANDS)/all.com: $(BANDS)/compiler.com $(S)/.compiled-extras src/bands/all.scm \
     $(wildcard src/repl/*.scm src/graphics/*.scm)
-	rm -rf $(B)/extras && mkdir -p $(B)/extras
-	cp src/repl/*.scm src/graphics/device.scm $(B)/extras/
+	$(Q)rm -rf $(B)/extras && mkdir -p $(B)/extras
+	$(Q)cp src/repl/*.scm src/graphics/device.scm $(B)/extras/
 	$(call scheme,all-band,$(B)/extras,$(call NEW_SCHEME,compiler.com),\
 	  (begin (load "$(abspath src/bands/all.scm)") (disk-save "$(abspath $@)")))
 
 # scmutils, compiled by the new system.
 SCMUTILS_SOURCES := $(call sources,src/scmutils)
 $(B)/scmutils/.compiled: $(SCMUTILS_SOURCES) $(BANDS)/all.com
-	rm -rf $(B)/scmutils && mkdir -p $(B)/scmutils
-	rsync -a --delete src/scmutils/ $(B)/scmutils/
+	$(Q)rm -rf $(B)/scmutils && mkdir -p $(B)/scmutils
+	$(Q)rsync -a --delete src/scmutils/ $(B)/scmutils/
 	$(call scheme,scmutils-compile,$(B)/scmutils,$(call NEW_SCHEME,all.com),(load "compile"))
-	touch $@
+	$(Q)touch $@
 
 # What mechanics starts with: all.com with scmutils.
 $(BANDS)/mechanics.com: $(B)/scmutils/.compiled src/bands/mechanics.scm
@@ -266,19 +269,20 @@ bench: all
 	@sh tests/bench.sh
 
 install: all
-	mkdir -p "$(PREFIX)/bin"
-	cp $(B)/mit-scheme "$(PREFIX)/bin/mit-scheme"
-	ln -sf mit-scheme "$(PREFIX)/bin/mechanics"
+	@echo "  install $(PREFIX)/bin/mit-scheme, mechanics"
+	$(Q)mkdir -p "$(PREFIX)/bin"
+	$(Q)cp $(B)/mit-scheme "$(PREFIX)/bin/mit-scheme"
+	$(Q)ln -sf mit-scheme "$(PREFIX)/bin/mechanics"
 
 DIST := mit-scheme-12.1-macos-arm64
 dist: all
-	rm -rf $(B)/$(DIST) && mkdir -p $(B)/$(DIST)
-	cp $(B)/mit-scheme README.md $(B)/$(DIST)/
-	cp COPYING $(B)/$(DIST)/COPYING
-	cp src/scmutils/COPYING $(B)/$(DIST)/COPYING-scmutils
-	ln -s mit-scheme $(B)/$(DIST)/mechanics
-	COPYFILE_DISABLE=1 tar -czf $(B)/$(DIST).tar.gz -C $(B) $(DIST)
+	$(Q)rm -rf $(B)/$(DIST) && mkdir -p $(B)/$(DIST)
+	$(Q)cp $(B)/mit-scheme README.md $(B)/$(DIST)/
+	$(Q)cp COPYING $(B)/$(DIST)/COPYING
+	$(Q)cp src/scmutils/COPYING $(B)/$(DIST)/COPYING-scmutils
+	$(Q)ln -s mit-scheme $(B)/$(DIST)/mechanics
+	$(Q)COPYFILE_DISABLE=1 tar -czf $(B)/$(DIST).tar.gz -C $(B) $(DIST)
 	@echo "  made    $(B)/$(DIST).tar.gz"
 
 clean:
-	find $(B) -mindepth 1 -maxdepth 1 ! -name downloads -exec rm -rf {} +
+	$(Q)find $(B) -mindepth 1 -maxdepth 1 ! -name downloads -exec rm -rf {} +
