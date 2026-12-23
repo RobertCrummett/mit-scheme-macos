@@ -15,9 +15,9 @@
 ;;; Ctrl-K/W/Y (kill/yank), Tab completes names (file names inside a
 ;;; string), Shift-Tab shows the parameters of the call being typed,
 ;;; Ctrl-R searches history, Ctrl-L clears the screen, Ctrl-D on an empty
-;;; line exits.  Ctrl-C, Ctrl-G, Ctrl-U, Ctrl-B and Ctrl-X are the
-;;; microcode's interrupt keys, which it takes before the editor sees them
-;;; (Ctrl-C asks what to do).
+;;; line exits.  Ctrl-G and Ctrl-C are the microcode's interrupt keys,
+;;; which it takes before the editor sees them: Ctrl-G quits to the top
+;;; level, and Ctrl-C asks what to do (U goes up a level, X aborts).
 ;;;
 ;;; Line breaks inside pasted or sent text (vim-slime sends LF) act like
 ;;; Enter, so sent code runs form by form; a line break typed on its own
