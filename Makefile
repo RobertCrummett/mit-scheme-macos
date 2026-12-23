@@ -18,6 +18,8 @@ export MACOSX_DEPLOYMENT_TARGET = 11.0
 
 B := build
 LOGS := $(B)/logs
+# Commands are shown in short; "make V=1" shows them in full.
+Q := $(if $(V),,@)
 
 .PHONY: all check test bench install clean
 all: $(B)/mit-scheme $(B)/mechanics
@@ -33,7 +35,7 @@ MICROCODE := artutl avltree bkpt bignum bigprm bitstr boot bytevector \
   transact utabmd utils vector wind prosenv prosfile prosfs prosio prosproc \
   prospty prosterm prostty pruxsock intext pruxenv pruxfs pruxio ux uxctty \
   uxentropy uxenv uxfile uxfs uxio uxproc uxsig uxsock uxterm uxtop uxtrap \
-  uxtty uxutil terminfo tterm pruxdld pruxffi cmpint cmpintmd comutl
+  uxtty uxutil terminfo tterm pruxdld pruxffi cmpint cmpintmd comutl embedded
 MICROCODE_SOURCES := $(MICROCODE:%=src/microcode/%.c)
 MICROCODE_OBJECTS := $(MICROCODE:%=$(B)/obj/%.o) $(B)/obj/cmpauxmd.o $(B)/obj/usrdef.o
 
@@ -47,26 +49,40 @@ CFLAGS := -O3 -frounding-math -fno-builtin-floor -Wall -Wempty-body \
 LIBS := -framework CoreFoundation -lncurses -lm
 
 $(B)/obj/%.o: src/microcode/%.c src/microcode/*.h | $(B)/obj
-	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+	@echo "  cc      $<"
+	$(Q)$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
 # The assembly that enters and leaves compiled code.
 $(B)/obj/cmpauxmd.o: src/microcode/cmpauxmd.m4 | $(B)/obj
-	{ echo 'define(__APPLE__,1)'; sed '/^#/D' $<; } | m4 > $(B)/obj/cmpauxmd.s
-	$(CC) -c -o $@ $(B)/obj/cmpauxmd.s
+	@echo "  m4      $<"
+	$(Q){ echo 'define(__APPLE__,1)'; sed '/^#/D' $<; } | m4 > $(B)/obj/cmpauxmd.s
+	$(Q)$(CC) -c -o $@ $(B)/obj/cmpauxmd.s
 
 # The table of primitives, found in the sources by findprim.
 $(B)/obj/usrdef.c: $(MICROCODE_SOURCES) $(B)/obj/findprim
-	cd src/microcode && $(abspath $(B)/obj/findprim) $(MICROCODE:%=%.c) \
-	  cmpauxmd.m4 > $(abspath $@)
+	@echo "  findprim"
+	$(Q)cd src/microcode && $(abspath $(B)/obj/findprim) $(MICROCODE:%=%.c) \
+	  cmpauxmd.m4 > $(abspath $@) 2> /dev/null
 $(B)/obj/usrdef.o: $(B)/obj/usrdef.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+	$(Q)$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 $(B)/obj/findprim: src/microcode/findprim.c | $(B)/obj
-	$(CC) $(CPPFLAGS) -O2 -o $@ $<
+	$(Q)$(CC) $(CPPFLAGS) -O2 -o $@ $<
 
-# The microcode alone, which runs Scheme during the build.
+# The graphics windows' program, part of the same executable.
+$(B)/obj/window.o: src/graphics/window.m | $(B)/obj
+	@echo "  cc      $<"
+	$(Q)$(CC) -O2 -Wall -fobjc-arc -c -o $@ $<
+OBJECTS := $(MICROCODE_OBJECTS) $(B)/obj/window.o
+FRAMEWORKS := -framework Cocoa -framework CoreText -framework ImageIO \
+  -framework UniformTypeIdentifiers
+
+# The program without its files, which runs Scheme during the build.
+# The Scheme steps need it but are not redone when it changes: what
+# they make does not depend on the C code ("make clean" if it should).
 ENGINE := $(B)/obj/scheme
-$(ENGINE): $(MICROCODE_OBJECTS)
-	$(CC) -o $@ $^ $(LIBS)
+$(ENGINE): $(OBJECTS)
+	@echo "  link    $@"
+	$(Q)$(CC) -o $@ $^ $(LIBS) $(FRAMEWORKS)
 
 $(B)/obj $(LOGS):
 	mkdir -p $@
@@ -74,10 +90,8 @@ $(B)/obj $(LOGS):
 ##### Running Scheme during the build
 
 # $(call scheme,LOG,DIR,OPTIONS,EXPRESSION): evaluate EXPRESSION in DIR,
-# with the microcode OPTIONS, output in build/logs/LOG.log.  The
-# microcode stops reading options at the first it does not know
-# (--batch-mode is the runtime's), and the runtime only warns about
-# options it does not know, so that warning is an error here.
+# with the microcode OPTIONS, output in build/logs/LOG.log.  Scheme only
+# warns about options it does not know, so that warning is an error here.
 define scheme
 @echo "  scheme  $(1)"
 @cd $(2) && echo '$(4)' | nice $(abspath $(ENGINE)) $(3) --batch-mode \
@@ -128,7 +142,7 @@ $(S)/.copied: $(SCHEME_SOURCES)
 	touch $@
 
 # Syntax runtime, sf, compiler and cref, with stage 0.
-$(S)/.syntaxed: $(S)/.copied $(STAGE0)/lib/all.com $(ENGINE) | $(LOGS)
+$(S)/.syntaxed: $(S)/.copied $(STAGE0)/lib/all.com | $(ENGINE) $(LOGS)
 	$(call scheme,syntax-runtime,$(S)/runtime,$(STAGE0_SCHEME),(begin $(ADAPT) (load "runtime.sf")))
 	$(call scheme,syntax-sf,$(S)/sf,$(STAGE0_SCHEME),(begin $(ADAPT) (load "sf.sf")))
 	$(call scheme,syntax-compiler,$(S)/compiler,$(STAGE0_SCHEME),(begin $(ADAPT) (load "compiler.sf")))
@@ -164,7 +178,7 @@ BANDS := $(B)/bands
 NEW_SCHEME = --library $(abspath $(S)) --band $(abspath $(BANDS))/$(1)
 
 # The runtime, loaded cold from its compiled files.
-$(BANDS)/runtime.com: $(S)/.compiled $(ENGINE)
+$(BANDS)/runtime.com: $(S)/.compiled
 	mkdir -p $(BANDS)
 	$(call scheme,runtime-band,$(S)/runtime,--library $(abspath $(S)) --fasl make.com,(disk-save "$(abspath $@)"))
 
@@ -201,18 +215,44 @@ $(BANDS)/mechanics.com: $(B)/scmutils/.compiled src/bands/mechanics.scm
 	$(call scheme,mechanics-band,$(B)/scmutils,$(call NEW_SCHEME,all.com),\
 	  (begin (load "$(abspath src/bands/mechanics.scm)") (disk-save "$(abspath $@)")))
 
-##### The programs
+##### The program
 
-# The window program for plots.
-$(B)/mit-scheme-graphics: src/graphics/window.m
-	$(CC) -O2 -Wall -fobjc-arc -framework Cocoa -framework CoreText \
-	  -framework ImageIO -framework UniformTypeIdentifiers -o $@ $<
+# The files built into it (microcode/embedded.c): the bands first, then
+# the debugging information of the system's compiled code, and
+# scmutils' sources for (source 'name).
+$(B)/files.tar: $(BANDS)/all.com $(BANDS)/mechanics.com
+	@echo "  tar     $@"
+	$(Q)rm -f $@
+	$(Q)export COPYFILE_DISABLE=1; \
+	tar -cf $@ --format ustar -C $(BANDS) all.com mechanics.com && \
+	(cd $(S) && find runtime sf compiler cref sos -name '*.bci' | sort) \
+	  | tar -rf $@ --format ustar -C $(S) -T - && \
+	(cd src && find scmutils -name '*.scm' | sort) \
+	  | tar -rf $@ --format ustar -C src -T -
 
-$(B)/mit-scheme: $(ENGINE) $(BANDS)/all.com $(BANDS)/mechanics.com $(B)/mit-scheme-graphics
-	cp $(ENGINE) $@
+$(B)/mit-scheme: $(OBJECTS) $(B)/files.tar
+	@echo "  link    $@"
+	$(Q)$(CC) -o $@ $(OBJECTS) $(LIBS) $(FRAMEWORKS) \
+	  -Wl,-sectcreate,__TEXT,__scheme_files,$(B)/files.tar
 
 $(B)/mechanics: $(B)/mit-scheme
-	ln -sf mit-scheme $@
+	$(Q)ln -sf mit-scheme $@
+
+##### Tests
+
+check: all
+	@sh tests/run.sh
+
+test: all
+	@sh tests/run.sh all
+
+bench: all
+	@sh tests/bench.sh
+
+install: all
+	mkdir -p $(PREFIX)/bin
+	cp $(B)/mit-scheme $(PREFIX)/bin/mit-scheme
+	ln -sf mit-scheme $(PREFIX)/bin/mechanics
 
 clean:
 	find $(B) -mindepth 1 -maxdepth 1 ! -name downloads -exec rm -rf {} +

@@ -1,6 +1,6 @@
 ;;;; Build the REPL line editor into a band
-;;; macos/build.sh loads this before saving all.com (and so mechanics.com).
-;;; The editor (line-edit next to this file: compiled if build.sh has
+;;; src/bands/all.scm loads this before saving all.com (and so mechanics.com).
+;;; The editor (line-edit next to this file: compiled if all.scm has
 ;;; compiled it, else the source) goes into an environment of its
 ;;; own, extending the package that can see the console port's internals;
 ;;; only `line-editor' is added globally.  Whenever the band starts, the

@@ -1,8 +1,9 @@
-;;; Checks of this port, for macos/test.sh: compiled code under macOS's
-;;; two views of memory, scmutils, and the graphics device (with
-;;; MITSCHEME_GRAPHICS_HIDDEN set, so no windows appear).  Run with the
-;;; mechanics band, in a scratch folder: it writes files there.  Prints
-;;; a line per check and exits with the number that failed.
+;;; Checks of this port, for tests/run.sh: compiled code under macOS's
+;;; two views of memory, the files built into the program, names that
+;;; are not ASCII, scmutils, and the graphics device (with
+;;; MITSCHEME_GRAPHICS_HIDDEN set, so no windows appear).  Run with
+;;; mechanics, in a scratch folder: it writes files there.  Prints a line
+;;; per check and exits with the number that failed.
 
 (define failures 0)
 
@@ -76,6 +77,44 @@
 (check 'bignum (= (* 99999999999999999999 99999999999999999999)
 		  9999999999999999999800000000000000000001))
 (check 'flonum (< (abs (- (sin 1.) .8414709848078965)) 1e-15))
+
+;;;; The files built into the program
+
+(define (output-of thunk)
+  (call-with-output-string
+    (lambda (port)
+      (parameterize ((current-output-port port))
+	(thunk)))))
+
+;;; The debugging information of compiled code: its source.
+(check 'compiled-source
+       (string-search-forward "number-of-arguments" (output-of (lambda () (pp map))) 0))
+;;; scmutils' sources.
+(check 'scmutils-source
+       (string-search-forward "mechanics/Lagrangian.scm, line"
+			      (output-of (lambda () (source 'Lagrange-equations)))
+			      0))
+;;; The load options are in the band.
+(check 'load-option (eq? 'synchronous-subprocess (load-option 'synchronous-subprocess)))
+
+;;;; Names that are not ASCII: in UTF-8 to and from the system
+
+(call-with-output-file "é.scm"
+  (lambda (port) (write '(define loaded-from 'é) port)))
+(check 'utf8-file-exists (file-exists? "é.scm"))
+(check 'utf8-open (equal? (call-with-input-file "é.scm" read)
+			  '(define loaded-from 'é)))
+(load "é.scm")
+(check 'utf8-load (eq? loaded-from 'é))
+(call-with-output-file "λ.txt" (lambda (port) (write-string "λ" port)))
+(check 'utf8-directory-read
+       (member "λ.txt" (map file-namestring (directory-read "./"))))
+(check 'utf8-subprocess
+       (string-search-forward "λ.txt"
+			      (call-with-output-string
+				(lambda (port)
+				  (run-shell-command "ls λ.txt" 'output port)))
+			      0))
 
 ;;;; scmutils
 

@@ -62,8 +62,12 @@ USA.
 			(process-keyword next unused))
 		      (find-next-keyword command-line unused)))
 		(begin
-		  (warn "Invalid keyword:" keyword)
-		  (find-next-keyword command-line unused))))
+		  (set! *command-line-arguments*
+			(append! *command-line-arguments* (cdr command-line)))
+		  (set! after-parsing-actions
+			(cons (lambda () (run-script keyword))
+			      after-parsing-actions))
+		  (done unused))))
 	  (done unused)))
 
     (define (find-next-keyword command-line unused)
@@ -89,6 +93,28 @@ USA.
 		 (not (nearest-cmdl/batch-mode?)))
 	    (load-init-file))))))
 (add-event-receiver! event:after-restart process-command-line)
+
+;;; A script: the first argument that is neither an option nor an
+;;; argument of one.  It is loaded in batch mode (the microcode saw it
+;;; too, in microcode/option.c), with the arguments after it as
+;;; (command-line-arguments), and then Scheme exits.  An error that the
+;;; script does not handle ends it, with the error's message on standard
+;;; error and the exit code 14, as for an error in batch mode.
+(define (run-script filename)
+  (run-in-nearest-repl
+   (lambda (repl)
+     (parameterize ((param:standard-error-hook script-error)
+		    (param:suppress-loading-message? #t))
+       (load filename (repl/environment repl)))
+     (exit 0))))
+
+(define (script-error condition)
+  (let ((port (console-error-port)))
+    (flush-output (console-i/o-port))
+    (write-string ";" port)
+    (write-condition-report condition port)
+    (newline port)
+    (exit 14)))
 
 (define (find-keyword-parser keyword)
   (let ((entry (assoc (strip-leading-hyphens keyword) *command-line-parsers*)))
@@ -276,9 +302,6 @@ USA.
 			     environment
 			     repl)))))
      "Evaluates the argument expressions as if in the REPL.")
-
-   (simple-command-line-parser "edit" edit
-     "Causes Edwin to start immediately after Scheme.")
 
    (simple-command-line-parser "help" show-command-line-options #f)
 

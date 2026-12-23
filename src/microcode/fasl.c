@@ -29,6 +29,7 @@ USA.
 
 #include "config.h"
 #include "fasl.h"
+#include "option.h"
 
 static void encode_fasl_header (SCHEME_OBJECT *, fasl_header_t *);
 static bool decode_fasl_header (SCHEME_OBJECT *, fasl_header_t *);
@@ -69,6 +70,15 @@ bool
 open_fasl_input_file (const char * filename, fasl_file_handle_t * handle_r)
 {
   FILE * s = (fopen (filename, "rb"));
+  if (s == 0)
+    {
+      /* A band built into the program (embedded.c).  */
+      const char * name = (embedded_file_name (filename));
+      size_t size;
+      const void * data = ((name == 0) ? 0 : (embedded_file (name, (&size))));
+      if (data != 0)
+	s = (fmemopen (((void *) data), size, "r"));
+    }
   if (s == 0)
     return (false);
   (*handle_r) = s;

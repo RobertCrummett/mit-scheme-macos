@@ -27,13 +27,13 @@ USA.
 
 ;;;; Graphics windows on macOS: the 'macos graphics device
 
-;;; The windows belong to mit-scheme-graphics (mit-scheme-graphics.m), a
-;;; program in the library folder that the first window starts; this
+;;; The windows belong to this program run again as "mit-scheme
+;;; --graphics-server" (window.m), which the first window starts; this
 ;;; sends it commands, one a line, through a pipe.  The device has the
 ;;; operations of MIT Scheme's Win32 device (runtime/ntgraph.scm, before
 ;;; release 12), which this follows:
 ;;; device coordinates are points, y down; a colour is a name, "#rgb",
-;;; "#rrggbb" or #xRRGGBB.  macos/build.sh loads this file into the
+;;; "#rrggbb" or #xRRGGBB.  src/bands/all.scm loads this file into the
 ;;; bands.
 
 (declare (usual-integrations))
@@ -47,7 +47,7 @@ USA.
 (define last-window 0)
 
 (define (helper-pathname)
-  (merge-pathnames "mit-scheme-graphics" (system-library-directory-pathname)))
+  ((make-primitive-procedure 'executable-pathname 0)))
 
 ;;; The running program, started if need be.  A band saved with windows
 ;;; open forgets them when restored (see the end of this file).
@@ -55,8 +55,11 @@ USA.
   (if (not (and helper (eq? 'running (subprocess-status helper))))
       (begin
 	(if helper (stop-helper!))
-	(let ((program (->namestring (helper-pathname))))
-	  (set! helper (start-pipe-subprocess program (vector program) #f))
+	(let ((program (helper-pathname)))
+	  (set! helper
+		(start-pipe-subprocess program
+				       (vector program "--graphics-server")
+				       #f))
 	  (set! helper-port (subprocess-i/o-port helper))
 	  (request "sync" 0))))
   helper)
@@ -73,7 +76,7 @@ USA.
 
 (define (helper-failed)
   (stop-helper!)
-  (error "The graphics program (mit-scheme-graphics) has stopped."))
+  (error "The graphics windows' program has stopped."))
 
 ;;; Send a command: its name, then ITEMS (numbers, or a last text) with
 ;;; spaces between.

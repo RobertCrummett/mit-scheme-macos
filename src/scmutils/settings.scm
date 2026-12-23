@@ -20,43 +20,34 @@
   (lambda (window) (graphics-operation window 'discard-events)))
 
 ;;; (source 'name) shows the definitions of NAME in scmutils' sources,
-;;; which the package has in lib/scmutils: each as written, with its file
-;;; and line.  Code commented out with #| ... |# is passed over.  The
-;;; files are read once, at the first use.
+;;; which are built into the program (microcode/embedded.c) as
+;;; scmutils/...: each as written, with its file and line.  Code
+;;; commented out with #| ... |# is passed over.  The files are read
+;;; once, at the first use.
 (define source
   (let ((texts #f))			;((file-name . text) ...)
     (define (scmutils-sources)
       (if (not texts)
-	  (let ((root (merge-pathnames "scmutils/" (system-library-directory-pathname))))
-	    (set! texts
-		  (map (lambda (pathname)
-			 (cons (enough-namestring pathname root) (file-text pathname)))
-		       (scheme-files root)))))
+	  (set! texts
+		(map (lambda (name)
+		       (cons (string-tail name (string-length "scmutils/"))
+			     (file-text ((make-primitive-procedure 'embedded-file 1) name))))
+		     (sort (filter (lambda (name)
+				     (and (string-prefix? "scmutils/" name)
+					  (string-suffix? ".scm" name)))
+				   ((make-primitive-procedure 'embedded-file-names 0)))
+			   string<?))))
       texts)
 
-    (define (scheme-files dir)              ;names, sorted, in subfolders too
-      (sort (append-map
-	     (lambda (pathname)
-	       (cond ((member (file-namestring pathname) '("." "..")) '())
-		     ((equal? (pathname-type pathname) "scm")
-		      (list (->namestring pathname)))
-		     ((file-directory? pathname)
-		      (scheme-files (pathname-as-directory pathname)))
-		     (else '())))
-	     (directory-read dir #f))
-	    string<?))
-
-    (define (file-text pathname)            ;read as bytes, decoded at once
-      (let ((bytes (call-with-port (open-binary-input-file pathname)
-		     (lambda (port) (read-bytevector (file-length pathname) port)))))
-	(cond ((not (bytevector? bytes)) "")
-	      ;; Two files of scmutils' server are in Latin-1.
-	      ((call-with-current-continuation
-		(lambda (k)
-		  (bind-condition-handler (list condition-type:error)
-		      (lambda (condition) condition (k #f))
-		    (lambda () (utf8->string bytes))))))
-	      (else (iso8859-1->string bytes)))))
+    (define (file-text bytes)		;decoded at once
+      (cond ((not (bytevector? bytes)) "")
+	    ;; Two files of scmutils' server are in Latin-1.
+	    ((call-with-current-continuation
+	      (lambda (k)
+		(bind-condition-handler (list condition-type:error)
+		    (lambda (condition) condition (k #f))
+		  (lambda () (utf8->string bytes))))))
+	    (else (iso8859-1->string bytes))))
 
     ;; Where a line of TEXT starts "(define NAME", "(define (NAME", "(define
     ;; ((NAME" and so on (or define-integrable), outside #| ... |#: found

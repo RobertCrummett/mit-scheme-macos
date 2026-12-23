@@ -1,8 +1,7 @@
-/* mit-scheme-graphics: the windows of the 'macos graphics device
-   (macos/graphics/graphics.scm), a program of its own that Scheme
-   starts and talks to through a pipe.  So the microcode needs no
-   window system code, and the windows keep their pictures and stay
-   responsive while Scheme is busy.
+/* The windows of the 'macos graphics device (device.scm): this program
+   run again as "mit-scheme --graphics-server" (microcode/boot.c), which
+   Scheme starts and talks to through a pipe.  So the windows keep their
+   pictures and stay responsive while Scheme is busy.
 
    Each window's picture is a bitmap, at the screen's resolution, that
    commands draw into in device coordinates (points, y down); the window
@@ -744,7 +743,7 @@ read_commands (void * ignore)
 }
 
 int
-main (void)
+graphics_server_main (void)
 {
   @autoreleasepool
     {

@@ -33,6 +33,7 @@ USA.
 #include "osenv.h"
 #include "osfs.h"
 #include "uxtop.h"
+#include "option.h"
 #include <sys/stat.h>
 
 #define xfree(p) OS_free ((void *) (p))
@@ -99,6 +100,7 @@ int option_saved_argc;
 const char ** option_saved_argv;
 int option_unused_argc;
 const char ** option_unused_argv;
+const char * option_script;		/* the script to run, or 0 */
 
 /* Boolean options */
 bool option_emacs_subprocess;
@@ -397,11 +399,30 @@ option_argument (const char * option, bool argument_p, void * value_cell)
   obstack_grow ((&scratch_obstack), (&descriptor), (sizeof (descriptor)));
 }
 
+/* The runtime's options that take arguments, all those that follow
+   them up to the next option (runtime/command-line.scm).  */
+static bool
+runtime_option_with_arguments_p (const char * option)
+{
+  return (((string_compare_ci (option, "load")) == 0)
+	  || ((string_compare_ci (option, "eval")) == 0)
+	  || ((string_compare_ci (option, "args")) == 0));
+}
+
+/* The microcode's options are taken from anywhere before the script or
+   "--", and the rest is left in order for the runtime.  (Upstream
+   stopped at the first option it did not know, so in "--no-init-file
+   --quiet" the --quiet reached the runtime, which only warned.)  The
+   first argument that is not an option, nor an argument of one, names a
+   script: the arguments after it are its own, and it runs in batch
+   mode.  */
 static void
 parse_options (int argc, const char ** argv)
 {
   const char ** scan_argv = (argv + 1);
   const char ** end_argv = (scan_argv + (argc - 1));
+  const char ** unused = (OS_malloc ((argc + 1) * (sizeof (char *))));
+  int n_unused = 0;
   unsigned int n_descriptors
     = ((obstack_object_size (&scratch_obstack))
        / (sizeof (struct option_descriptor)));
@@ -423,16 +444,21 @@ parse_options (int argc, const char ** argv)
       }
   while (scan_argv < end_argv)
     {
-      const char * option = (*scan_argv++);
+      const char * argument = (*scan_argv);
+      const char * option = argument;
+      if ((strcmp (argument, "--")) == 0)
+	break;
       if ((strncmp ("--", option, 2)) == 0)
 	option += 2;
-      else if ((strncmp ("-", option, 1)) == 0)
+      else if (((strncmp ("-", option, 1)) == 0) && ((option[1]) != '\0'))
 	option += 1;
       else
 	{
-	  scan_argv -= 1;
+	  option_script = argument;
+	  option_batch_mode = true;
 	  break;
 	}
+      scan_argv += 1;
       for (scan_desc = descriptors; (scan_desc < end_desc); scan_desc += 1)
 	if ((string_compare_ci (option, (scan_desc->option))) == 0)
 	  {
@@ -459,23 +485,26 @@ parse_options (int argc, const char ** argv)
 	      }
 	    break;
 	  }
-      if (scan_desc == end_desc)
+      /* Pass --version and --help through to the band, sort of. */
+      if ((scan_desc == end_desc)
+	  || ((string_compare_ci (option, "version")) == 0)
+	  || ((string_compare_ci (option, "help")) == 0))
 	{
-	  scan_argv -= 1;
-	  break;
+	  (unused[n_unused++]) = argument;
+	  if ((scan_desc == end_desc) && (runtime_option_with_arguments_p (option)))
+	    while ((scan_argv < end_argv) && (((*scan_argv)[0]) != '-'))
+	      (unused[n_unused++]) = (*scan_argv++);
 	}
     }
   obstack_free ((&scratch_obstack), descriptors);
-  /* Pass --version and --help through to the band, sort of. */
-  if (strncmp ("--version", scan_argv[-1], 9) == 0)
-    scan_argv--;
-  if (strncmp ("--help", scan_argv[-1], 6) == 0)
-    scan_argv--;
+  while (scan_argv < end_argv)
+    (unused[n_unused++]) = (*scan_argv++);
+  (unused[n_unused]) = 0;
 
   option_saved_argc = argc;
   option_saved_argv = argv;
-  option_unused_argc = (end_argv - scan_argv);
-  option_unused_argv = scan_argv;
+  option_unused_argc = n_unused;
+  option_unused_argv = unused;
 }
 
 static void
@@ -907,7 +936,7 @@ read_command_line_options (int argc, const char ** argv)
   unsigned long band_constant_size = 0;
   unsigned long band_heap_size = 0;
   const char * library_path;
-  const char * default_library_path = DEFAULT_LIBRARY_PATH;
+  const char * default_library_path = (executable_directory ());
 
   parse_standard_options (argc, argv);
 
@@ -952,6 +981,8 @@ read_command_line_options (int argc, const char ** argv)
 	}
 #endif
     }
+  else if ((option_band_file = (embedded_band (option_raw_band))) != 0)
+    ;
   else
     {
       const char * default_band = DEFAULT_STD_BAND;

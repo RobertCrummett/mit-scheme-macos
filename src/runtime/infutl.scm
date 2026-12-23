@@ -52,6 +52,33 @@ USA.
 			 info))))))))
 
 (define (read-binf-file pathname)
+  (or (read-embedded-binf-file pathname)
+      (read-binf-file-from-disk pathname)))
+
+;;; The debugging information of the system's own code is built into the
+;;; program (microcode/embedded.c), under the names it was compiled with,
+;;; such as "runtime/list.bci".
+(define (read-embedded-binf-file pathname)
+  (let ((pathname (->pathname pathname)))
+    (and (let ((dir (pathname-directory pathname)))
+	   (and (pair? dir) (eq? 'relative (car dir))))
+	 (let ((bytes
+		((ucode-primitive embedded-file 1)
+		 (->namestring
+		  (pathname-new-type-map pathname file-type-inf file-type-bci)))))
+	   (and bytes
+		(call-with-temporary-file-pathname
+		 (lambda (temporary-file)
+		   (call-with-current-continuation
+		    (lambda (k)
+		      (uncompress-bytevector bytes
+					     temporary-file
+					     (lambda (message . irritants)
+					       message irritants
+					       (k #f)))
+		      (fasload-loader temporary-file))))))))))
+
+(define (read-binf-file-from-disk pathname)
   (let ((pathname (canonicalize-debug-info-pathname pathname)))
     (if (file-exists? pathname)
 	(fasload-loader (->namestring pathname))
@@ -377,6 +404,15 @@ USA.
 	      (uncompress-ports input output
 				(fix:* (file-length ifile) 2))))
 	  (if-fail "Not a recognized compressed file:" ifile)))))
+
+(define (uncompress-bytevector bytes ofile if-fail)
+  (let ((input (open-input-bytevector bytes)))
+    (if (read-compressed-file-marker input)
+	(call-with-binary-output-file (merge-pathnames ofile)
+	  (lambda (output)
+	    (uncompress-ports input output
+			      (fix:* (bytevector-length bytes) 2))))
+	(if-fail "Not a recognized compressed file."))))
 
 (define (read-compressed-file-marker input)
   (let ((n (bytevector-length compressed-file-marker)))

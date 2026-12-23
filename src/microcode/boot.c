@@ -36,6 +36,7 @@ extern void init_exit_scheme (void);
 extern void OS_announcement (void);
 extern void initialize_fixed_objects_vector (void);
 extern SCHEME_OBJECT Re_Enter_Interpreter (void);
+extern int graphics_server_main (void);
 extern SCHEME_OBJECT make_microcode_identification_vector (void);
 
 #ifdef __WIN32__
@@ -91,6 +92,12 @@ DECLARE_CRITICAL_SECTION ();
 int
 main_name (int argc, const char ** argv)
 {
+#ifdef __APPLE__
+  /* The graphics device's windows are drawn by this program run again
+     as "mit-scheme --graphics-server" (src/graphics/window.m).  */
+  if ((argc == 2) && ((strcmp ((argv[1]), "--graphics-server")) == 0))
+    return (graphics_server_main ());
+#endif
   init_exit_scheme ();
   scheme_program_name = (argv[0]);
   initial_C_stack_pointer = ((void *) (&argc));

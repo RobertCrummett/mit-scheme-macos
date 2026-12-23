@@ -293,6 +293,21 @@ OS_channel_read (Tchannel channel, void * buffer, size_t nbytes)
     }
 }
 
+/* Output to a closed pipe, as in "mit-scheme script.scm | head", ends
+   Scheme as it ends other programs: by SIGPIPE, which Scheme otherwise
+   ignores for the sake of its other pipes (uxsig.c).  */
+static void
+end_by_sigpipe (void)
+{
+  sigset_t signals;
+  sigemptyset (&signals);
+  sigaddset ((&signals), SIGPIPE);
+  signal (SIGPIPE, SIG_DFL);
+  sigprocmask (SIG_UNBLOCK, (&signals), 0);
+  raise (SIGPIPE);
+  _exit (128 + SIGPIPE);
+}
+
 long
 OS_channel_write (Tchannel channel, const void * buffer, size_t nbytes)
 {
@@ -307,6 +322,9 @@ OS_channel_write (Tchannel channel, const void * buffer, size_t nbytes)
 	  if (errno == ERRNO_NONBLOCK)
 	    return (-1);
 #endif
+	  if ((errno == EPIPE)
+	      && ((CHANNEL_DESCRIPTOR (channel)) == STDOUT_FILENO))
+	    end_by_sigpipe ();
 	  UX_prim_check_errno (syscall_write);
 	  continue;
 	}

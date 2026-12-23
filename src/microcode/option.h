@@ -58,6 +58,16 @@ extern unsigned long option_stack_size;
 
 extern void read_command_line_options (int argc, const char ** argv);
 
+/* The script named on the command line, or 0.  */
+extern const char * option_script;
+
+/* The files built into the program (embedded.c).  */
+extern const void * embedded_file (const char * name, size_t * size);
+extern const char * embedded_file_name (const char * filename);
+extern const char * embedded_band (const char * requested);
+extern const char * executable_pathname (void);
+extern const char * executable_directory (void);
+
 extern const char * search_for_library_file (const char *);
 
 extern const char * search_path_for_file

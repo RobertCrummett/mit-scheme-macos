@@ -787,6 +787,20 @@ USA.
 
 (define (handler:named-constant db ctx char1 char2)
   ctx char1 char2
+  (if (memv (%peek-char db) '(#\/ #\space))
+      (skip-script-line db)
+      (read-named-constant db)))
+
+;;; "#!/usr/bin/env mit-scheme", the first line of a script, is a comment.
+(define (skip-script-line db)
+  (let loop ()
+    (let ((char (%read-char db)))
+      (if (and (not (eof-object? char))
+	       (not (char=? char #\newline)))
+	  (loop))))
+  continue-reading)
+
+(define (read-named-constant db)
   (let ((name (read-atom db '())))
     (cond ((string-maybe-ci=? db name "null") '())
 	  ((string-maybe-ci=? db name "false") #f)
