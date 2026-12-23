@@ -4,7 +4,7 @@ MIT/GNU Scheme 12.1 (native AArch64 code) and scmutils 20230902 for
 macOS 11 or later on Apple silicon, as one program. This is an
 unofficial port. MIT/GNU Scheme and scmutils are GPL: a public copy
 must carry the licences, the sources, and a list of changes (this
-branch's history). Never ship the book (*SICM*) or its text.
+repository's history). Never ship the book (*SICM*) or its text.
 
 ## The build
 
