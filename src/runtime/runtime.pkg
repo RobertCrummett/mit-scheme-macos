@@ -5496,6 +5496,8 @@ USA.
 	  prompt-for-string
 	  call-with-pass-phrase
 	  with-notification)
+  (export (runtime save/restore)
+	  repl-note)
   (export (runtime rep)
 	  port/set-default-environment
 	  port/write-values)

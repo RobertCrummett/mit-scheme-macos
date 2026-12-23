@@ -105,8 +105,8 @@ Scheme's own `2 error>` levels and debugger, put `(error-levels #t)` in
 `~/.mit-scheme/repl-settings.scm`, which also takes `(colors #f)`,
 `(float-digits 6)`, `(math-display #t)` and styles, as
 `(style 'note '(dim))`. `note` is the grey of the REPL's own words
-(`;Value:`, `;No return value.`, `;Loading`, `;Did you mean`), apart from
-values and what programs write; `time` (`;Took 3.2 s`) and `restarts`
+(the banner, `;Value:`, `;No return value.`, `;Loading`, `;Did you
+mean`, the farewell at exit), apart from values and what programs write; `time` (`;Took 3.2 s`) and `restarts`
 (`;To continue: ...`) are the same grey, as styles of their own. The
 others are `prompt`, `keyword`, `definition`, `string`, `number`,
 `quoted`, `comment`, `paren-match`, `hint`, `value` and `error`. The history is in

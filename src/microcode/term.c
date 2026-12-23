@@ -26,6 +26,7 @@ USA.
 */
 
 #include "scheme.h"
+#include "prims.h"
 #include "ostop.h"
 #include "osio.h"
 #include "osfs.h"
@@ -99,6 +100,24 @@ attempt_termination_backout (int code)
   }
 }
 
+/* The style of the farewell line at exit: an escape sequence from the
+   REPL (its "note" style, grey), or "" for plain text.  */
+static char farewell_style [64];
+
+DEFINE_PRIMITIVE ("SET-FAREWELL-STYLE!", Prim_set_farewell_style, 1, 1,
+  "Show the line printed at exit in STYLE, an escape sequence, or plain if #F.")
+{
+  PRIMITIVE_HEADER (1);
+  (farewell_style[0]) = '\0';
+  if ((ARG_REF (1)) != SHARP_F)
+    {
+      const char * style = (STRING_ARG (1));
+      if ((strlen (style)) < (sizeof (farewell_style)))
+	strcpy (farewell_style, style);
+    }
+  PRIMITIVE_RETURN (UNSPECIFIC);
+}
+
 static void
 termination_prefix (int code)
 {
@@ -112,7 +131,8 @@ termination_prefix (int code)
 	{
 	  /* Pick a message "randomly" */
 	  unsigned long i = (((unsigned long) Free) >> 3) % MAX_HALT_MESSAGE;
-	  outf_console ("\n%s\n", (term_halt_messages[i]));
+	  outf_console ("\n%s%s%s\n", farewell_style, (term_halt_messages[i]),
+			((farewell_style[0] != '\0') ? "\033[0m" : ""));
 	  outf_flush_console ();
 	}
     }

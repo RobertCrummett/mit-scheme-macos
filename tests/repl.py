@@ -71,6 +71,10 @@ def finish():
         sys.exit("exit code %d" % code)
 
 start(sys.argv[1])
+# The banner is the REPL's own words, in grey.
+for line in [rb"MIT/GNU Scheme running under ", rb"Copyright \(C\) ",
+             rb"Image saved on ", rb"  Release 12\.1 "]:
+    expect(GREY + line, raw=True)
 expect(rb"1 \]=> ")
 send("(define (f x) (* x x))\r"); expect(rb"#\| f \|#")
 send("(f 12)\r"); expect(rb"#\| 144 \|#")
@@ -99,6 +103,9 @@ if codes and codes[-1] != b"\x1b[0m":
     sys.exit("display's output is in colour: %r" % before[-40:])
 expect(GREY + rb";No return value\." + RESET, raw=True)
 finish()
+# The farewell at exit is grey too.
+if not re.search(GREY + rb"[^\x1b\r\n]+" + RESET + rb"\r\n$", everything):
+    sys.exit("no grey farewell: %r" % everything[-100:])
 
 # Plain mit-scheme: the ";Value:" label is grey, the value not.
 mit_scheme = os.path.join(os.path.dirname(sys.argv[1]), "mit-scheme")
@@ -135,10 +142,13 @@ send("(+ 1 1)\r"); without("error", rb"second", value(rb"2"))
 send("(+ 1 2)\n(+ 3 4)\n"); value(rb"3"); value(rb"7")
 finish()
 # An older settings file, with styles time and restarts: no error, and
-# its time style (dim) is used for ";Took".
+# its time style (dim) is used for ";Took"; a note style is taken for the
+# banner.
 with open("old-settings.scm", "w") as f:
-    f.write("(style 'restarts    '())\n(style 'time        '(dim))\n(show-time 0)\n")
+    f.write("(style 'restarts    '())\n(style 'time        '(dim))\n(show-time 0)\n"
+            "(style 'note '(italic))\n")
 start(mit_scheme, MITSCHEME_REPL_SETTINGS=os.path.abspath("old-settings.scm"))
+expect(rb"\x1b\[0;3mMIT/GNU Scheme running under ", raw=True)
 send("(+ 1 2)\r"); expect(rb"\x1b\[0;2m;Took ", raw=True)
 # One ";Took", for the whole submission.
 send("(define b 1) (+ b 1)\r"); expect(rb";Value: 2")
@@ -147,8 +157,9 @@ without("one ;Took", rb";Took", before)
 finish()
 if b"using the default settings" in everything:
     sys.exit("old-settings.scm was not taken: %r" % everything[-300:])
-# NO_COLOR: no grey.
+# NO_COLOR: no grey, in the banner either.
 start(mit_scheme, NO_COLOR="1")
+expect(rb"^MIT/GNU Scheme running under ", raw=True)
 send("(+ 1 2)\r"); expect(rb";Value: 3", raw=True)
 finish()
 if re.search(GREY, everything):

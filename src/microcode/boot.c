@@ -153,7 +153,10 @@ start_scheme (void)
 	  termination_usage_error ();
 	}
     }
-  if (!option_batch_mode && !option_show_version && !option_show_help)
+  /* A band prints the banner itself (identify-world), in the REPL's
+     colours; a cold load has only this.  */
+  if (!option_batch_mode && !option_show_version && !option_show_help
+      && (option_fasl_file != 0))
     {
       outf_console ("MIT/GNU Scheme running under %s\n", OS_Variant);
       OS_announcement ();

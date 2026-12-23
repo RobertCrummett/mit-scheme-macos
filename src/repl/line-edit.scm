@@ -122,7 +122,11 @@
 	(if (eq? (textual-port-type the-console-port) editor-port-type)
 	    (set-textual-port-type! the-console-port base-port-type))
 	(set! editor-port-type #f)
-	(set! pending-data '()))))
+	(set! pending-data '())
+	(set-farewell-style! #f))))
+
+(define (set-farewell-style! code)
+  ((make-primitive-procedure 'set-farewell-style! 1) code))
 
 (environment-define system-global-environment 'line-editor
   (lambda (on?)
@@ -178,6 +182,7 @@
 ;;; settings, even if the band was saved with the editor on.
 (define (line-editor:restart!)
   (line-editor:uninstall!)
+  (set! settings-read-from #f)		;read them for this process
   (line-editor:install!))
 
 ;;;; The prompt operation
@@ -498,6 +503,8 @@
   (set! error-levels? (get 'error-levels))
   (set! show-time-ms (let ((s (get 'show-time))) (and s (* 1000 s))))
   (set! float-digits (get 'float-digits))
+  ;; The farewell line at exit, which the microcode prints.
+  (set-farewell-style! (style-code 'note))
   (set-math-display! (get 'math-display)))
 
 ;; The switch is in scmutils' REPL printer (its kernel/custom-repl.scm, as

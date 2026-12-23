@@ -160,31 +160,60 @@ USA.
     (event-distributor/invoke! event:before-exit)
     ((ucode-primitive load-band) filename)))
 
+;;; The banner.  The REPL shows it as its own words, in the "note" style
+;;; (grey at a terminal), so it is printed here, after the REPL's settings
+;;; are read, and not by the microcode.
 (define (identify-world #!optional port)
   (let ((port
 	 (if (default-object? port)
 	     (current-output-port)
 	     (guarantee textual-output-port? port 'identify-world))))
-    (write-mit-scheme-copyright port #!default #!default #t)
+    (define (note write!)
+      (repl-note port #t)
+      (write!)
+      (repl-note port #f))
+    (note (lambda ()
+	    (write-string "MIT/GNU Scheme running under " port)
+	    (write-string microcode-id/operating-system-variant port)))
     (newline port)
-    (write-mit-scheme-license port #!default #t)
+    (if (interrupt-keys?)
+	(begin
+	  (note (lambda ()
+		  (write-string "Type `^C' (control-C) followed by `H' to obtain information about interrupts." port)))
+	  (newline port)))
+    (newline port)
+    (note (lambda () (write-mit-scheme-copyright port #!default #!default #t)))
+    (newline port)
+    (note (lambda () (write-mit-scheme-license port #!default #t)))
     (newline port)
     (newline port)
     (if time-world-saved
 	(begin
-	  (write-string world-id port)
-	  (write-string " saved on " port)
-	  (write-string (decoded-time/date-string time-world-saved) port)
-	  (write-string " at " port)
-	  (write-string (decoded-time/time-string time-world-saved) port)
+	  (note (lambda ()
+		  (write-string world-id port)
+		  (write-string " saved on " port)
+		  (write-string (decoded-time/date-string time-world-saved) port)
+		  (write-string " at " port)
+		  (write-string (decoded-time/time-string time-world-saved) port)))
 	  (newline port)))
-    (write-strings-in-columns (subsystem-summary)
-			      port
-			      #t
-			      1
-			      "  "
-			      " || "
-			      "")))
+    (note (lambda ()
+	    (write-strings-in-columns (subsystem-summary)
+				      port
+				      #t
+				      1
+				      "  "
+				      " || "
+				      "")))))
+
+;; Whether the keyboard's ^C asks what to do, as the microcode decides
+;; (near enough): when the console is a terminal, and not under Emacs.
+(define (interrupt-keys?)
+  (and (not ((ucode-primitive under-emacs? 0)))
+       (let ((terminal?
+	      (lambda (channel)
+		(and channel (channel-type=terminal? channel)))))
+	 (or (terminal? (input-port-channel (console-i/o-port)))
+	     (terminal? (output-port-channel (console-i/o-port)))))))
 
 (define (subsystem-summary)
   (cons (get-subsystem-identification-string "Release")
