@@ -41,7 +41,7 @@ USA.
 ;;;; The program
 
 (define helper #f)			;the running program, or #f
-(define helper-port #f)
+(define helper-port #f)			;a binary port, both ways
 (define helper-lock (make-thread-mutex))	;for one command at a time
 (define last-serial 0)
 (define last-window 0)
@@ -60,7 +60,7 @@ USA.
 		(start-pipe-subprocess program
 				       (vector program "--graphics-server")
 				       #f))
-	  (set! helper-port (subprocess-i/o-port helper))
+	  (set! helper-port (subprocess-binary-i/o-port helper))
 	  (request "sync" 0))))
   helper)
 
@@ -85,18 +85,33 @@ USA.
     (lambda ()
       (apply %send name items))))
 
+;;; The line goes as UTF-8, at once, to a binary port: a textual port
+;;; encodes and writes one character at a time, which slowed plots.
 (define (%send name . items)
   (let ((port helper-port))
     (if (not port) (helper-failed))
-    (write-string name port)
-    (for-each (lambda (item)
-		(write-char #\space port)
-		(if (string? item)
-		    (write-string (one-line item) port)
-		    (write-string (number->string item 10) port)))
-	      items)
-    (newline port)
+    (write-bytevector
+     (string->utf8
+      (apply string-append
+	     name
+	     (fold-right (lambda (item strings)
+			   (cons* " "
+				  (if (string? item)
+				      (one-line item)
+				      (number->string item 10))
+				  strings))
+			 '("\n")
+			 items)))
+     port)
     (flush-output port)))
+
+(define (read-answer port)
+  (let loop ((bytes '()))
+    (let ((byte (read-u8 port)))
+      (cond ((eof-object? byte) byte)
+	    ((fix:= byte (char->integer #\newline))
+	     (utf8->string (list->bytevector (reverse! bytes))))
+	    (else (loop (cons byte bytes)))))))
 
 (define (one-line string)
   (string-map (lambda (c) (if (char=? c #\newline) #\space c)) string))
@@ -111,7 +126,7 @@ USA.
       (let ((serial last-serial))
 	(apply %send name window serial items)
 	(let loop ()
-	  (let ((line (read-line helper-port)))
+	  (let ((line (read-answer helper-port)))
 	    (if (eof-object? line) (helper-failed))
 	    (let ((words (burst-string line #\space #t)))
 	      (if (and (pair? words)
@@ -161,16 +176,19 @@ USA.
   (let ((dx (- (window-x-right window) (window-x-left window)))
 	(dy (- (window-y-top window) (window-y-bottom window))))
     (set-window-x-scale! window
-			 (if (zero? dx) 0 (/ (- (window-width window) 1) dx)))
+			 (if (zero? dx) 0. (/ (- (window-width window) 1.) dx)))
     (set-window-y-scale! window
-			 (if (zero? dy) 0 (/ (- (window-height window) 1) dy)))))
+			 (if (zero? dy) 0. (/ (- (window-height window) 1.) dy)))))
 
+;;; In flonums, which are faster than exact rationals.
 (define (pixel v)
-  (cond ((not (real? v)) 0)
-	((nan? v) 0)
-	((< v -1000000) -1000000)
-	((> v 1000000) 1000000)
-	(else (exact (round v)))))
+  (if (real? v)
+      (let ((v (exact->inexact v)))
+	(cond ((flo:nan? v) 0)
+	      ((flo:< v -1e6) -1000000)
+	      ((flo:> v 1e6) 1000000)
+	      (else (flo:round->exact v))))
+      0))
 
 (define (device-x window x)
   (pixel (* (- x (window-x-left window)) (window-x-scale window))))
