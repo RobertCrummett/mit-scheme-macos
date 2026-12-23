@@ -87,7 +87,7 @@ check no-internet 2 'cannot download stage 0: connect to the internet' \
   && { status=1; echo "FAIL  no-internet: the .part file is left"; }
 echo '<html>Log in to the Wi-Fi</html>' > "$work/portal.html"
 check not-the-release 2 "is not MIT's release 12.1 (its SHA-256 differs), so it is deleted" \
-  "$make" B=$B STAGE0_URL="file://$work/portal.html" $B/stage0/lib/all.com
+  "$make" B=$B STAGE0_URL="file://$(printf %s "$work/portal.html" | sed "s/ /%20/g")" $B/stage0/lib/all.com
 [ -e $B/downloads/mit-scheme-12.1-aarch64le.tar.gz ] \
   && { status=1; echo "FAIL  not-the-release: the file is left"; }
 

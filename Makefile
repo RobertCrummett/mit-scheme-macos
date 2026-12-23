@@ -187,7 +187,7 @@ STAGE0_SHA256 := 708ffec51843adbc77873fc18dd3bafc4bd94c96a8ad5be3010ff591d84a2a8
 $(B)/downloads/$(STAGE0_TARBALL):
 	@echo "  fetch   $(STAGE0_URL)"
 	$(Q)mkdir -p $(@D)
-	$(Q)curl -fsSL --retry 2 --connect-timeout 30 -o $@.part $(STAGE0_URL) 2> $@.err \
+	$(Q)curl -fsSL --retry 2 --connect-timeout 30 -o $@.part "$(STAGE0_URL)" 2> $@.err \
 	  || { tail -1 $@.err; rm -f $@.part $@.err; echo "cannot download stage 0:" \
 	       "connect to the internet and make again, or put the file in $(@D)"; exit 1; } >&2
 	$(Q)rm -f $@.err && mv $@.part $@
