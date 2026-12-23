@@ -81,7 +81,7 @@ USA.
 	       ((x)
 		(graphics-operation window 'set-border-color "green")
 		(graphics-operation window 'set-mouse-color "green"))
-	       ((WIN32) 'nothing-to-do )
+	       ((WIN32 macos) 'nothing-to-do )
 	       ((OS/2) 'nothing-to-do )
 	       (else (error "Unsupported graphics type:" name))))
       (graphics-operation window 'set-background-color *background-color*)
@@ -106,6 +106,10 @@ USA.
 	      (if (not (default-object? display))
 		  (error "No remote OS/2 display"))
 	      (make-window/OS2 width height x y))
+	     ((macos)
+	      (if (not (default-object? display))
+		  (error "No remote macOS display"))
+	      (make-window/macos width height x y))
 	     (else
 	      (error "Unsupported graphics type:" name))))))
     ;; Set the virtual coordinate limits to the pixel values.
@@ -140,6 +144,11 @@ USA.
     (graphics-operation window 'MOVE-WINDOW x y)
     window))
 
+(define (make-window/macos width height x y)
+  (let ((window (make-graphics-device 'macos width height)))
+    (graphics-operation window 'move-window x y)
+    window))
+
 (define (make-window/OS2 width height x y)
   (let ((window (make-graphics-device 'OS/2 width height)))
     ;; X, Y specify the position of the upper-left corner of the
@@ -172,7 +181,7 @@ USA.
 (define (resize-window window width height)
   (let ((name (graphics-type-name (graphics-type window))))
     (case name
-      ((x WIN32) (graphics-operation window 'RESIZE-WINDOW width height))
+      ((x WIN32 macos) (graphics-operation window 'RESIZE-WINDOW width height))
       ((OS/2) (graphics-operation window 'SET-WINDOW-SIZE width height))
       (else (error "Unsupported graphics type:" name)))))
 
