@@ -52,5 +52,9 @@ output: `build/test`.
 - **Incremental builds** redo a whole group of Scheme files when one
   changes (NOTES.md, "The build"): do not make the Makefile rely on
   sf's or cf's per-file dates.
+- **Paths**: the clone may be in a folder whose name has spaces and
+  characters that are not ASCII ("My Projects/año θ"). Quote every
+  absolute path in a recipe or script; the checks run the program from
+  "my dé θ".
 - Band code that is loaded, not compiled into the runtime, must call
   primitives with `make-primitive-procedure`, not `ucode-primitive`.
