@@ -1,0 +1,168 @@
+# Notes for maintainers
+
+MIT/GNU Scheme 12.1 (native AArch64 code) and scmutils 20230902 for
+macOS 11 or later on Apple silicon, as one program. This is an
+unofficial port. MIT/GNU Scheme and scmutils are GPL: a public copy
+must carry the licences, the sources, and a list of changes (this
+branch's history). Never ship the book (*SICM*) or its text.
+
+## The build
+
+`make` runs these steps, each redone only when its inputs change
+(logs in `build/logs`; about two minutes from nothing, seconds after a
+change to a few files):
+
+1. The microcode (`src/microcode`, C): a plain list of sources in the
+   Makefile, with `config.h` committed (what the release's `configure
+   --without-x` gave on macOS); `cmpauxmd.m4` through m4 into assembly;
+   `findprim` makes the table of primitives. The object code is the
+   release's, file for file, apart from this port's changes.
+2. **Stage 0**: MIT's release for AArch64, downloaded once and checked
+   (SHA-256 in the Makefile), run on the new microcode. It syntaxes
+   (`sf`) this tree's runtime, sf, compiler and cref in `build/scheme`,
+   a copy of `src`, with upstream's scripts (`*.sf`).
+3. **Stage 1**: stage 0 compiles this tree's compiler (`build/stage1`).
+   Stage 0's compiled code has the first bug below, so stage 1 only
+   compiles; nothing of stage 0 is kept.
+4. Stage 1 compiles everything (`*.cbf`); the runtime is cold-loaded
+   from its files into `runtime.com`, then `compiler.com` (with sf and
+   the compiler, upstream's `all.com`) compiles sos and the R7RS
+   libraries.
+5. The bands (`build/bands`), as `src/bands/*.scm` say: `all.com` adds
+   every load option, the line editor and the graphics device;
+   `mechanics.com` adds scmutils, compiled from `src/scmutils`, and
+   `src/scmutils/settings.scm`.
+6. The program: the microcode, the window code and `build/files.tar`
+   linked into `build/mit-scheme`.
+
+The Scheme steps run on `build/obj/scheme`, the program without its
+files, and are not redone when only the C code changes (`make clean`
+if that ever matters).
+
+## One program
+
+`microcode/embedded.c` reads a tar archive linked into the executable
+as the section `__TEXT,__scheme_files`: the two bands first, the
+compressed debugging information (`runtime/list.bci` and so on, under
+the names the compiled code records), and scmutils' sources. A file in
+it is named as if the program were a folder, `.../mit-scheme/all.com`,
+which no real file can be, so `fasl.c` tries real files first.
+
+- The band: `mechanics.com` when the program is run as `mechanics`
+  (`build/mechanics` is a link), else `all.com`; `--band` or
+  `MITSCHEME_BAND` choose another, from a file or from the program.
+- Debugging information (`pp` of compiled code, the debugger):
+  `runtime/infutl.scm` asks the archive before the disk.
+- `(source 'name)`: `src/scmutils/settings.scm` reads the archive.
+- Load options: all of them are loaded into `all.com`, so `load-option`
+  needs no files (and prints nothing). The R7RS libraries are
+  registered in the band when it is saved.
+- The library folder is the program's own unless `--library` or
+  `MITSCHEME_LIBRARY_PATH` say otherwise.
+- Graphics windows are drawn by the program run again as `mit-scheme
+  --graphics-server` (`microcode/boot.c`, `src/graphics/window.m`).
+
+## The command line
+
+`microcode/option.c` takes its options from anywhere before the
+script. (Upstream stopped at the first option it did not know, so in
+`--no-init-file --quiet` the `--quiet` reached the runtime, which only
+warned "Unhandled command line options".) The first argument that is
+not an option, nor an argument of `--load`, `--eval` or `--args`, is a
+script: it runs in batch mode (`runtime/command-line.scm`), its
+arguments are `(command-line-arguments)`, an error it does not handle
+ends it with exit code 14, and `#!` at the start of a line is read as a
+comment (`runtime/reader.scm`). Output to a closed pipe ends the
+program by SIGPIPE (`microcode/uxio.c`); Scheme ignores that signal for
+its other pipes.
+
+## Names in UTF-8
+
+Scheme keeps strings in one, two or three bytes per character, and the
+microcode gave them to the system as they were: "é.scm" reached it as
+the Latin-1 byte E9, and wider strings were refused. Now `STRING_ARG`
+and the subprocess primitives convert strings that are not ASCII to
+UTF-8, and C strings from the system are read as UTF-8
+(`microcode/string.c`).
+
+## Native code under W^X
+
+macOS on Apple silicon maps no memory writable and executable at once,
+and compiled Scheme code writes its own blocks all the time (closures,
+caches, links). So Scheme's memory is mapped twice (`ux.c`): at A,
+where the microcode reads and writes it, and read-and-execute at A with
+`CC_CODE_VIEW` (bit 44) set, made by `mach_vm_remap` of the same pages.
+
+- The microcode always uses the first view: `DATUM_TO_ADDRESS`
+  (`confshared.h`) clears the bit.
+- Entries that code jumps to and return addresses are in the code
+  view; a closure's entry stays in the first, and its PC offset leads
+  into the code view (`cmpintmd.c`). The GC keeps an entry's view;
+  fasdump writes entries with no view, so compiled files are as on
+  other AArch64 systems.
+- Compiled code stores into its own block through PC-relative
+  addresses, which are in the code view and fault: `uxsig.c` clears bit
+  44 in the base register and retries (`aarch64_retry_code_view_store`).
+- The compiler's in-core linker (`compiler/base/asstop.scm`, used by
+  `compile-procedure`, so by scmutils' integrators) makes entries with
+  `primitive-make-object`, whose type-setting primitives (`prim.c`) give
+  them their view.
+
+## Upstream bugs fixed here
+
+They crash only when a GC or an interrupt comes at one moment: test
+runs from uncompiled files died about half the time before the fixes.
+
+- **Linking a compiled file** (`compiler/machines/aarch64/rules3.scm`):
+  the loop that links a file's blocks kept its counter in a register
+  across the linker's call, which can return through the interpreter.
+  Every file the release's compiler made has this bug: hence stage 1.
+- **The dynamic link** (`microcode/cmpauxmd.m4`): `interface_to_scheme`
+  set it from the value register with its type tag.
+- **fasdump** used memory after freeing it, and crashed while syntaxing
+  the compiler.
+
+## Graphics
+
+AppKit wants the main thread, so plots are drawn by a second process of
+the same program; `src/graphics/device.scm` (the `macos` graphics
+device, modelled on Win32's) sends it one command a line through a
+pipe, as the first comment of `window.m` describes. Each window draws
+into a bitmap at the screen's scale; it is a panel that does not take
+the keyboard; closing it hides it. With `MITSCHEME_GRAPHICS_HIDDEN` set
+no window is shown but drawing and saving work, and the `press`
+operation fakes the mouse: the tests use both. scmutils picks how to
+make a window by the graphics type's name (`display/open.scm`, which
+this port changes to know `macos`).
+
+## Tests
+
+`make check` (seconds): `tests/macos.scm` (compiled code in both views,
+the built-in files, names that are not ASCII, scmutils, graphics),
+`tests/repl.py` (the REPL in a pseudo-terminal) and scripts
+(`tests/run.sh`). `make test` adds MIT Scheme's tests, run on a copy in
+`build/test`: 95 of 96 test files pass. `microcode/test-flonum-except`
+fails its trap cases because Apple's cores do not trap on
+floating-point exceptions. After a change to the microcode or the
+compiler, run `make test` several times: the bugs above showed only now
+and then.
+
+## What was left out
+
+From MIT's tree: autoconf and the makefiles (replaced by the Makefile),
+Edwin, imail, X11 graphics and x11-screen, the FFI generator and its
+plugins (gdbm, pgsql, blowfish, Berkeley DB), XML, SSP, the *parser,
+xdoc, 6.001, the texinfo manuals, v8, the other machines' compilers and
+microcode, and their tests. From the command line: `--edit` (Edwin).
+
+## Updating
+
+- **scmutils**: replace `src/scmutils` with the new release (one commit),
+  then compare `display/open.scm` and `kernel/custom-repl.scm` with this
+  port's versions in the commit after it.
+- **MIT/GNU Scheme**: stage 0 must be a release that can syntax and
+  compile the new sources: change the URL and SHA-256 in the Makefile.
+  The microcode's source list and `config.h` come from that release's
+  `configure`; build, then `make test`.
+- The program is signed ad hoc, as the linker leaves it, not notarized:
+  a downloaded copy needs `xattr -d com.apple.quarantine mit-scheme`.

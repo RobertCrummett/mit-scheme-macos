@@ -2,66 +2,118 @@
 
 An unofficial native port of [MIT/GNU Scheme](https://www.gnu.org/software/mit-scheme/)
 12.1 to Macs with Apple silicon (M1 or later, macOS 11 or later), with
-**scmutils**, the mathematics library used by *Structure and Interpretation
-of Classical Mechanics* (Sussman and Wisdom). It needs no XQuartz, no
-Homebrew and no installation: unpack it and run `./mechanics` in Terminal.
+**scmutils**, the mathematics library of *Structure and Interpretation
+of Classical Mechanics* (Sussman and Wisdom). It is one program,
+`mit-scheme`, with nothing to install beside it: no XQuartz, no Homebrew.
 
-- Native AArch64 compiled code, under macOS's rule that no memory is both
-  writable and executable: the native-code compiler (`cf`) works too.
-- `frame`, `plot-function` and the rest of scmutils' graphics open
-  ordinary Mac windows, which keep their pictures when covered, and the
-  mouse works in them as the book's programs expect.
-- `show-expression` prints the book's two-dimensional notation.
-- A line editor for the REPL: multi-line input, history, name completion
-  and colours.
-- It passes MIT Scheme's own test suite, apart from the floating-point
-  trap tests (Apple's processors do not trap).
+- Native AArch64 compiled code, and the native-code compiler (`cf`).
+- scmutils' graphics (`frame`, `plot-function`, ...) open ordinary Mac
+  windows; `show-expression` prints the book's notation.
+- A line editor for the REPL: multi-line input, history, completion,
+  colours.
+- Scripts: `mit-scheme file.scm args...`, or a `#!/usr/bin/env mechanics`
+  line.
+- It passes MIT Scheme's own tests, apart from the floating-point trap
+  tests (Apple's processors do not trap).
+
+## Building
+
+You need Apple's command line tools (`xcode-select --install`). In this
+folder:
+
+    make            # build/mit-scheme and build/mechanics, about 2 minutes
+    make check      # a quick test, a few seconds
+    make test       # all the tests, about a minute
+    make install    # into /usr/local/bin (PREFIX=... for elsewhere)
+
+The first `make` downloads MIT's own release of Scheme 12.1 for AArch64
+once, into `build/downloads`: Scheme's compiler is written in Scheme, so
+it is needed to compile this one (see [NOTES.md](NOTES.md)). Everything
+else is built from `src/`. To build offline, put
+`mit-scheme-12.1-aarch64le.tar.gz` in `build/downloads` first.
 
 ## Using it
 
-Download the `.tar.gz`, unpack it anywhere, and run `./mechanics` (Scheme
-with scmutils) or `./mit-scheme` (plain Scheme) in Terminal. Its
-[README](macos/dist/README.txt) has examples and details.
+    build/mechanics          # Scheme with scmutils: the system of the book
+    build/mit-scheme         # plain MIT/GNU Scheme
+    build/mechanics orbit.scm 1 2   # run a script with arguments
 
-## Building it
+`mechanics` is a link to `mit-scheme`: the program starts scmutils when
+it is run by that name. Leave the REPL with `(exit)` or Ctrl-D.
 
-You need Apple's command line tools (`xcode-select --install`, or Xcode).
-Then, from this folder:
+In mechanics:
 
-    sh macos/build.sh
+```scheme
+(define ((L-harmonic m k) local)
+  (let ((q (coordinate local))
+        (v (velocity local)))
+    (- (* 1/2 m (square v)) (* 1/2 k (square q)))))
 
-It downloads MIT/GNU Scheme 12.1's AArch64 release and scmutils once (into
-`build/downloads`, checked against their SHA-256), builds the C part,
-compiles the Scheme system again with Scheme itself, and makes
-`build/dist/mit-scheme-12.1-macos-arm64.tar.gz`. It takes about two minutes;
-the logs are in `build/logs`. Then
+(show-expression
+ (((Lagrange-equations (L-harmonic 'm 'k)) (literal-function 'x)) 't))
 
-    sh macos/test.sh
+(define win (frame 0 10 -1.5 1.5))
+(plot-function win cos 0 10 .01)
 
-runs this port's checks and MIT Scheme's own tests. One of MIT's 96 test
-files, `microcode/test-flonum-except`, is expected to fail: Apple's chips
-do not trap on floating-point errors (`macos/NOTES.md` has the details).
+(source 'Lagrange-equations)    ; how scmutils defines it
+```
 
-To build with no internet connection, put those two files in
-`build/downloads` first (their URLs are at the top of `macos/build.sh`);
-the build then downloads nothing.
+Graphics windows keep their pictures when covered, and do not take the
+keyboard from the terminal; closing one hides it, and the next
+`(graphics-clear win)` shows it again. The mouse works as with X: in
+`(explore-map win map)` of chapter 3, the left button starts a
+trajectory, the middle one (or Control and the left) continues it, and
+the right one shows the coordinates. A window's title-bar menu copies
+or saves the picture; from Scheme,
+`(graphics-operation win 'save-image "orbit.png")`.
+
+### The REPL
+
+    Return       runs the input when it is complete, else starts a new line
+    Ctrl-J       always a new line
+    Up, Down     move between lines, and through earlier inputs
+    Tab          completes a name, or a file name in a string;
+                 Shift-Tab shows a procedure's parameters
+    Ctrl-R       searches earlier inputs
+    Ctrl-G       stops a computation (Ctrl-C asks what to do)
+    Ctrl-D       on an empty line, exits
+
+After an error the same prompt comes back, as in Python; for MIT
+Scheme's own `2 error>` levels and debugger, put `(error-levels #t)` in
+`~/.mit-scheme/repl-settings.scm`, which also takes `(colors #f)`,
+`(float-digits 6)` and `(math-display #t)`. The history is in
+`~/.mit-scheme/repl-history`. `NO_COLOR=1` turns colours off, and
+`MITSCHEME_PLAIN_REPL=1` the editor. A file `~/.scheme.init` is loaded
+when the REPL starts.
+
+### Scripts
+
+`mit-scheme FILE ARG...` (or `mechanics FILE ARG...`) loads FILE with
+no banner and exits: with 0 at its end, with the status it gives to
+`(exit n)`, or with 14 after an error it does not handle, whose message
+goes to standard error. `(command-line-arguments)` is the list of ARGs.
+A first line `#!/usr/bin/env mechanics` makes FILE a command of its own.
+
+The options of MIT Scheme still work: `--load`, `--eval`, `--quiet`,
+`--heap BLOCKS`, `--band`, `--library`; `mit-scheme --help` lists them.
 
 ## What is in this repository
 
-This is MIT/GNU Scheme's source, from the `release-12.1` tag, with:
+    Makefile       the build
+    src/           the sources: MIT/GNU Scheme 12.1's microcode (C),
+                   runtime, compiler, sf, cref, sos and libraries; scmutils;
+                   and this port's graphics/, repl/ (the line editor) and
+                   bands/ (what goes into each saved Scheme world)
+    tests/         MIT Scheme's tests and this port's
+    build/         everything the build makes (not in git)
 
-- a change to the AArch64 microcode that runs compiled code from a
-  second, read-and-execute view of Scheme's memory, and a small change to
-  the compiler's in-core linker for it;
-- fixes of two bugs in upstream's AArch64 code that made rare crashes;
-- `macos/`: the build and test scripts, the graphics window program and
-  its Scheme device, the REPL line editor, scmutils settings, and the
-  maintainer's notes ([NOTES.md](macos/NOTES.md)).
-
-For Windows, see [mit-scheme-windows](https://github.com/RobertCrummett/mit-scheme-windows).
+MIT/GNU Scheme's own build machinery, Edwin, X11 and the other systems'
+code are left out; [NOTES.md](NOTES.md) has what changed and why. For
+Windows, see [mit-scheme-windows](https://github.com/RobertCrummett/mit-scheme-windows).
 
 ## Licence
 
-MIT/GNU Scheme is free software under the GNU General Public License,
-version 2 or later ([COPYING](src/COPYING)), as is scmutils. This port is
-not affiliated with MIT or the GNU Project.
+MIT/GNU Scheme and scmutils are free software under the GNU General
+Public License, version 2 or later ([COPYING](COPYING),
+[src/scmutils](src/scmutils)). This port is not affiliated with MIT or
+the GNU Project; the book is published by The MIT Press.

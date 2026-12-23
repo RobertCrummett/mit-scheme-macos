@@ -5,6 +5,7 @@
 #   make test      all the tests
 #   make bench     timings of some scmutils work
 #   make install   copy the programs to $(PREFIX)/bin
+#   make dist      a tarball of them, for others
 #   make clean     delete build/, except the stage 0 download
 #
 # Scheme's compiler is written in Scheme, so the first build downloads
@@ -21,7 +22,7 @@ LOGS := $(B)/logs
 # Commands are shown in short; "make V=1" shows them in full.
 Q := $(if $(V),,@)
 
-.PHONY: all check test bench install clean
+.PHONY: all check test bench install dist clean
 all: $(B)/mit-scheme $(B)/mechanics
 
 ##### The microcode: Scheme's virtual machine, in C
@@ -41,7 +42,7 @@ MICROCODE_OBJECTS := $(MICROCODE:%=$(B)/obj/%.o) $(B)/obj/cmpauxmd.o $(B)/obj/us
 
 CC := xcrun clang
 CPPFLAGS := -DHAVE_CONFIG_H -DMIT_SCHEME -DSIGNAL_HANDLERS_CAN_USE_SCHEME_STACK \
-  -D_REENTRANT -DDEFAULT_LIBRARY_PATH='""' -Isrc/microcode
+  -D_REENTRANT -Isrc/microcode
 CFLAGS := -O3 -frounding-math -fno-builtin-floor -Wall -Wempty-body \
   -Wignored-qualifiers -Wimplicit-fallthrough -Wmissing-field-initializers \
   -Wnested-externs -Wpointer-arith -Wredundant-decls -Wshift-negative-value \
@@ -253,6 +254,16 @@ install: all
 	mkdir -p $(PREFIX)/bin
 	cp $(B)/mit-scheme $(PREFIX)/bin/mit-scheme
 	ln -sf mit-scheme $(PREFIX)/bin/mechanics
+
+DIST := mit-scheme-12.1-macos-arm64
+dist: all
+	rm -rf $(B)/$(DIST) && mkdir -p $(B)/$(DIST)
+	cp $(B)/mit-scheme README.md $(B)/$(DIST)/
+	cp COPYING $(B)/$(DIST)/COPYING
+	cp src/scmutils/COPYING $(B)/$(DIST)/COPYING-scmutils
+	ln -s mit-scheme $(B)/$(DIST)/mechanics
+	COPYFILE_DISABLE=1 tar -czf $(B)/$(DIST).tar.gz -C $(B) $(DIST)
+	@echo "  made    $(B)/$(DIST).tar.gz"
 
 clean:
 	find $(B) -mindepth 1 -maxdepth 1 ! -name downloads -exec rm -rf {} +

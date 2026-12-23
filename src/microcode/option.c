@@ -127,14 +127,6 @@ unsigned long option_stack_size;
 #  define LIBRARY_PATH_VARIABLE "MITSCHEME_LIBRARY_PATH"
 #endif
 
-#ifndef DEFAULT_LIBRARY_PATH
-#  ifdef DOS_LIKE_FILENAMES
-#    define DEFAULT_LIBRARY_PATH "c:\\local\\mit-scheme"
-#  else
-#    define DEFAULT_LIBRARY_PATH "/usr/local/lib/mit-scheme"
-#  endif
-#endif
-
 #ifndef BAND_VARIABLE
 #  define BAND_VARIABLE "MITSCHEME_BAND"
 #endif
@@ -146,25 +138,26 @@ unsigned long option_stack_size;
 void
 print_help (void)
 {
-  outf_fatal ("Usage: mit-scheme --OPTION ARG ... --OPTION ARG ...\n\
+  outf_fatal ("Usage: mit-scheme [--OPTION ARG ...] [FILE [ARG ...]]\n\
 \n\
-This machine accepts the following command-line options.  The options\n\
-may appear in any order, but they must all appear before any options\n\
-for the band.\n\
+With a FILE, Scheme runs it as a script, in batch mode, with the ARGs\n\
+as (command-line-arguments), and exits.  Run as \"mechanics\", it starts\n\
+with scmutils.  The options may appear in any order before FILE.\n\
 \n\
 --library PATH\n\
   Sets the library search path to PATH.  This is a colon-separated\n\
   list of directories that is searched to find various library files,\n\
   such as bands.  If this option is not given, the value of the\n\
   environment variable MITSCHEME_LIBRARY_PATH is used; if that isn't\n\
-  defined, \"%s\" is used.\n\
+  defined, the directory the program is in.\n\
 \n\
 --band FILENAME\n\
   Specifies the initial band to be loaded.  Searches for FILENAME in\n\
-  the working directory and the library directories.  If this option\n\
-  is not given, the environment variable MITSCHEME_BAND is used, or\n\
-  if that is not defined, \"%s\".\n\
-  If this option is not given, the working directory is not searched.\n\
+  the working directory, the library directories and the program\n\
+  itself, which has all.com and mechanics.com.  If this option is not\n\
+  given, the environment variable MITSCHEME_BAND is used, or if that\n\
+  is not defined, the program's mechanics.com when it is run as\n\
+  \"mechanics\", else its all.com.\n\
 \n\
 --fasl FILENAME\n\
   Specifies that a cold load should be performed, using FILENAME as\n\
@@ -225,8 +218,7 @@ for the band.\n\
 "\n\
 --prepend-library DIRNAME\n\
   Adds DIRNAME to the front of the library search path.  This option\n\
-  takes one value and can be specified once.\n",
-              DEFAULT_LIBRARY_PATH, DEFAULT_STD_BAND);
+  takes one value and can be specified once.\n");
 }
 
 #ifndef DEFAULT_HEAP_SIZE
