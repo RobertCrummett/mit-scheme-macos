@@ -52,6 +52,17 @@ def expect(pattern, raw=False):
 def send(text):
     os.write(fd, text.encode())
 
+def idle(seconds):
+    # Read the output for SECONDS, as a terminal does: an interrupt key
+    # throws away output the terminal has not taken yet.
+    global seen, everything
+    end = time.time() + seconds
+    while time.time() < end:
+        if select.select([fd], [], [], max(0, end - time.time()))[0]:
+            data = os.read(fd, 65536)
+            seen += data
+            everything += data
+
 def finish():
     global everything
     send("(exit)\r")
@@ -111,9 +122,16 @@ before = expect(GREY + rb";No return value\." + RESET, raw=True)
 if before.endswith(b"\n\r\n"):
     sys.exit("an empty line before ;No return value.: %r" % before[-40:])
 # Aborts are the REPL's own words too: Ctrl-G, too deep a recursion, and
-# the restart to the top level.
-send("(let loop () (loop))\r"); time.sleep(0.5); send("\x07")
-expect(GREY + rb";Quit!" + RESET, raw=True)
+# the restart to the top level.  An interrupt key's note is on a line of
+# its own (no "^G;Quit!"), also after Ctrl-C's menu.
+def own_line(name, before):           # a beep (Ctrl-G) moves nothing
+    if not SGR.sub(b"", before).rstrip(b"\x07").endswith(b"\n"):
+        sys.exit("%s is not on a line of its own: %r" % (name, before[-40:]))
+send("(let loop () (loop))\r"); idle(0.5); send("\x07")
+own_line(";Quit!", expect(GREY + rb";Quit!" + RESET, raw=True))
+send("(let loop () (loop))\r"); idle(0.5); send("\x03")
+expect(rb"Interrupt option \(\? for help\): "); send("u")
+own_line(";Up!", expect(GREY + rb";Up!" + RESET, raw=True))
 send("(define (deep n) (+ 1 (deep n)))\r"); expect(rb"#\| deep \|#")
 send("(deep 1)\r")
 expect(GREY + rb";Aborting!: maximum recursion depth exceeded" + RESET, raw=True)

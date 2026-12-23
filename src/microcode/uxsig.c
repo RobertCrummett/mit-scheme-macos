@@ -41,6 +41,7 @@ extern cc_t OS_ctty_quit_char (void);
 extern cc_t OS_ctty_int_char (void);
 extern cc_t OS_ctty_tstp_char (void);
 extern cc_t OS_ctty_disabled_char (void);
+extern int OS_ctty_fd (void);
 extern void tty_set_next_interrupt_char (cc_t c);
 extern void UX_reinitialize_tty (void);
 
@@ -424,10 +425,23 @@ echo_keyboard_interrupt (cc_t c, cc_t dc)
   fflush (stdout);
 }
 
+/* Whether the terminal echoes what is typed, as while Scheme evaluates:
+   it has then echoed the key itself (as itself: see uxctty.c).  */
+static bool
+ctty_echoes_p (void)
+{
+  struct termios s;
+  int fd = (OS_ctty_fd ());
+  return ((fd >= 0)
+	  && ((tcgetattr (fd, (&s))) == 0)
+	  && (((s . c_lflag) & ECHO) != 0));
+}
+
 static
 DEFUN_STD_HANDLER (sighnd_control_g,
 {
-  echo_keyboard_interrupt ((OS_ctty_int_char ()), ALERT_CHAR);
+  if (!ctty_echoes_p ())
+    echo_keyboard_interrupt ((OS_ctty_int_char ()), ALERT_CHAR);
   tty_set_next_interrupt_char (CONTROL_G_INTERRUPT_CHAR);
 })
 
@@ -816,22 +830,26 @@ interactive_interrupt_handler (SIGCONTEXT_T * scp)
 	case '\002':		/* C-B */
 	case 'B':
 	case 'b':
+	  INTERACTIVE_NEWLINE ();	/* the REPL's note on a line of its own */
 	  tty_set_next_interrupt_char (CONTROL_B_INTERRUPT_CHAR);
 	  return;
 	case '\003':		/* C-C */
 	case '\007':		/* C-G */
 	case 'G':
 	case 'g':
+	  INTERACTIVE_NEWLINE ();
 	  tty_set_next_interrupt_char (CONTROL_G_INTERRUPT_CHAR);
 	  return;
 	case '\025':		/* C-U */
 	case 'U':
 	case 'u':
+	  INTERACTIVE_NEWLINE ();
 	  tty_set_next_interrupt_char (CONTROL_U_INTERRUPT_CHAR);
 	  return;
 	case '\030':		/* C-X */
 	case 'X':
 	case 'x':
+	  INTERACTIVE_NEWLINE ();
 	  tty_set_next_interrupt_char (CONTROL_X_INTERRUPT_CHAR);
 	  return;
 	case 'E':

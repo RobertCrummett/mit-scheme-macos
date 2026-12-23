@@ -386,6 +386,12 @@ ctty_set_interrupt_chars (Tinterrupt_chars * ic)
       ((s . tio . c_cc) [VQUIT]) = (ic -> quit);
       ((s . tio . c_cc) [VINTR]) = (ic -> intrpt);
       ((s . tio . c_cc) [VSUSP]) = (ic -> tstp);
+#ifdef ECHOCTL
+      /* An interrupt key is echoed as itself (Ctrl-G a beep), not as
+	 "^G", so the REPL's ";Quit!" is on a line of its own.  The
+	 terminal is as it was again when Scheme exits.  */
+      (s . tio . c_lflag) &=~ ECHOCTL;
+#endif
 #ifdef VDSUSP
       ((s . tio . c_cc) [VDSUSP]) = (ic -> dtstp);
 #else /* not VDSUSP */
