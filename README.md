@@ -34,6 +34,15 @@ it is needed to compile this one (see [NOTES.md](NOTES.md)). Everything
 else is built from `src/`. To build offline, put
 `mit-scheme-12.1-aarch64le.tar.gz` in `build/downloads` first.
 
+If something the build needs is missing, `make` stops at once with a
+line that says what to do. It cannot say it when the command line tools
+themselves are broken, as they can be after a macOS update: if `make`
+says `xcrun: error: invalid active developer path`, run
+`xcode-select --install`. The C code is compiled by Apple's clang,
+whatever `CC` the environment has; `make CC=...` takes another clang,
+not GCC. Build as yourself: `sudo make install` installs what `make`
+built, and builds nothing.
+
 ## Using it
 
     build/mechanics          # Scheme with scmutils: the system of the book

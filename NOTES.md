@@ -195,7 +195,11 @@ the built-in files, names that are not ASCII, scmutils, graphics),
 message above (`tests/run.sh`). `make test` adds MIT Scheme's tests, run on a copy in
 `build/test`: 95 of 96 test files pass. `microcode/test-flonum-except`
 fails its trap cases because Apple's cores do not trap on
-floating-point exceptions. After a change to the microcode or the
+floating-point exceptions. `make test` also runs `tests/build.sh` (alone:
+`make check-build`): each wrong way to build met so far (no command
+line tools, an Intel Mac, no internet, a bad download, building as
+root, a PREFIX not writable or with `~`, two makes at once, the wrong
+folder, GCC) must stop make at once with one line saying what to do. After a change to the microcode or the
 compiler, run `make test` several times: the bugs above showed only now
 and then.
 

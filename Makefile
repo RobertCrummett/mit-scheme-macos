@@ -2,7 +2,8 @@
 #
 #   make           build build/mit-scheme and build/mechanics
 #   make check     a quick test (under half a minute)
-#   make test      all the tests
+#   make test      all the tests, with check-build
+#   make check-build  that wrong ways to build stop with a clear line
 #   make bench     timings of some scmutils work
 #   make install   copy the programs to $(PREFIX)/bin
 #   make dist      a tarball of them, for others
@@ -13,18 +14,66 @@
 # run it.  Everything else comes from src/.
 
 PREFIX ?= /usr/local
+# zsh, the Mac's shell, leaves the ~ of "make install PREFIX=~/x" to
+# make.
+override PREFIX := $(patsubst ~/%,$(HOME)/%,$(patsubst ~,$(HOME),$(PREFIX)))
 
 # Apple silicon Macs start at macOS 11.
 export MACOSX_DEPLOYMENT_TARGET = 11.0
+# The build and the tests give Scheme its options, not the environment;
+# and cd goes where it is told, whatever CDPATH says.
+unexport MITSCHEME_BAND MITSCHEME_LIBRARY_PATH MITSCHEME_HEAP_SIZE \
+  MITSCHEME_STACK_SIZE MITSCHEME_INF_DIRECTORY MITSCHEME_LOAD_OPTIONS \
+  MITSCHEME_PLAIN_REPL MITSCHEME_REPL_TRACE CDPATH
 
 B := build
 LOGS := $(B)/logs
 # Commands are shown in short, one line each; "make V=1" shows them in
 # full.  A fresh build prints no warnings: keep it so.
 Q := $(if $(V),,@)
+# A step that fails deletes what it was making (a band cut short by a
+# full disk, say), so that the next make makes it again.
+.DELETE_ON_ERROR:
 
-.PHONY: all check test bench install dist clean
+.PHONY: all check test check-build bench install dist clean
 all: $(B)/mit-scheme $(B)/mechanics
+
+##### What the build needs, checked first
+
+# The paths are relative to this folder.
+ifeq ($(wildcard src/microcode/boot.c),)
+$(error run make in the folder of this Makefile, or make -C that folder)
+endif
+
+# Stage 0, and the code the compiler makes, are for Apple silicon.  (A
+# shell under Rosetta is fine: the programs made are arm64.)
+ifneq ($(shell sysctl -n hw.optional.arm64 2> /dev/null),1)
+$(error this port needs a Mac with Apple silicon (M1 or later), not an Intel Mac)
+endif
+
+# As root, make only installs what make built (sudo make install): files
+# of root's in build/ would stop the next make.  Otherwise build/ must be
+# writable, and there is one make at a time in a folder, as two would
+# make the same files at once: $(B)/.make-pid is the number of the one
+# running.  A make run by a make is a part of it.
+ROOT := $(filter 0,$(shell id -u))
+ifeq ($(MAKELEVEL),0)
+ifneq ($(ROOT),)
+ifneq ($(MAKECMDGOALS),install)
+$(error do not build as root: run make as yourself, then sudo make install)
+endif
+else
+ifneq ($(shell mkdir -p $(B) 2> /dev/null && test -w $(B) && echo ok),ok)
+$(error cannot write in $(CURDIR)/$(B): put the repository in a folder of yours)
+endif
+OTHER_MAKE := $(shell pid=`cat $(B)/.make-pid 2> /dev/null`; \
+  if ps -o ucomm= -p "$$pid" 2> /dev/null | grep -q 'make *$$'; \
+  then echo $$pid; else echo $$PPID > $(B)/.make-pid; fi)
+ifneq ($(OTHER_MAKE),)
+$(error another make (process $(OTHER_MAKE)) is running in this folder: let it finish)
+endif
+endif
+endif
 
 ##### The microcode: Scheme's virtual machine, in C
 
@@ -41,7 +90,17 @@ MICROCODE := artutl avltree bkpt bignum bigprm bitstr boot bytevector \
 MICROCODE_SOURCES := $(MICROCODE:%=src/microcode/%.c)
 MICROCODE_OBJECTS := $(MICROCODE:%=$(B)/obj/%.o) $(B)/obj/cmpauxmd.o $(B)/obj/usrdef.o
 
-CC := xcrun clang
+# Apple's clang, or another clang given as make CC=... (GCC cannot read
+# Apple's headers).  CC in the environment is not used.
+CC := xcrun clang -arch arm64
+ifeq ($(findstring clang version,$(shell $(CC) --version 2>&1)),)
+ifeq ($(origin CC),command line)
+$(error CC=$(CC) is not a clang that runs: leave out CC=, for Apple's clang)
+else
+$(info $(shell $(CC) --version 2>&1))
+$(error Apple's clang does not run: install the command line tools with xcode-select --install)
+endif
+endif
 CPPFLAGS := -DHAVE_CONFIG_H -DMIT_SCHEME -DSIGNAL_HANDLERS_CAN_USE_SCHEME_STACK \
   -D_REENTRANT -Isrc/microcode
 # The release's flags, and link-time optimization (2-7% faster).
@@ -122,17 +181,23 @@ STAGE0_TARBALL := mit-scheme-12.1-aarch64le.tar.gz
 STAGE0_URL := https://ftp.gnu.org/gnu/mit-scheme/stable.pkg/12.1/$(STAGE0_TARBALL)
 STAGE0_SHA256 := 708ffec51843adbc77873fc18dd3bafc4bd94c96a8ad5be3010ff591d84a2a8b
 
+# curl's error is shown once, not once a try.
 $(B)/downloads/$(STAGE0_TARBALL):
 	@echo "  fetch   $(STAGE0_URL)"
 	$(Q)mkdir -p $(@D)
-	$(Q)curl -fsSL --retry 2 -o $@.part $(STAGE0_URL)
-	$(Q)echo "$(STAGE0_SHA256)  $@.part" | shasum -a 256 -c --quiet
-	$(Q)mv $@.part $@
+	$(Q)curl -fsSL --retry 2 --connect-timeout 30 -o $@.part $(STAGE0_URL) 2> $@.err \
+	  || { tail -1 $@.err; rm -f $@.part $@.err; echo "cannot download stage 0:" \
+	       "connect to the internet and make again, or put the file in $(@D)"; exit 1; } >&2
+	$(Q)rm -f $@.err && mv $@.part $@
 
 # Its band, all.com (runtime, sf and compiler), and the options its
-# scripts load.
+# scripts load.  The tarball is checked here, as it may have been put in
+# build/downloads by hand, or be a web page that stood in for it.
 $(STAGE0)/lib/all.com: $(B)/downloads/$(STAGE0_TARBALL)
 	@echo "  untar   $(STAGE0)"
+	$(Q)echo "$(STAGE0_SHA256)  $<" | shasum -a 256 -c --status || { rm -f $<; \
+	  echo "$< is not MIT's release 12.1 (its SHA-256 differs), so it is deleted: make again" >&2; \
+	  exit 1; }
 	$(Q)rm -rf $(STAGE0) && mkdir -p $(STAGE0)
 	$(Q)tar -xzf $< -C $(STAGE0) --strip-components 2 \
 	  $(foreach d,lib etc runtime sf compiler cref star-parser,mit-scheme-12.1/src/$(d))
@@ -275,13 +340,23 @@ check: all
 
 test: all
 	@sh tests/run.sh all
+	@MAKE="$(MAKE)" sh tests/build.sh
+
+check-build: all
+	@MAKE="$(MAKE)" sh tests/build.sh
 
 bench: all
 	@sh tests/bench.sh
 
-install: all
+# As root it builds nothing (see above), and installs what make built
+# only if that is up to date.
+install: $(if $(ROOT),,all)
+	$(Q)$(MAKE) --no-print-directory -q all || { echo "$(B) is not up to date:" \
+	  "run make first, then sudo make install" >&2; exit 1; }
 	@echo "  install $(PREFIX)/bin/mit-scheme, mechanics"
-	$(Q)mkdir -p "$(PREFIX)/bin"
+	$(Q)mkdir -p "$(PREFIX)/bin" 2> /dev/null && test -w "$(PREFIX)/bin" || { echo \
+	  "cannot write in $(PREFIX)/bin: sudo make install, or make install PREFIX=~/.local" >&2; \
+	  exit 1; }
 	$(Q)cp $(B)/mit-scheme "$(PREFIX)/bin/mit-scheme"
 	$(Q)ln -sf mit-scheme "$(PREFIX)/bin/mechanics"
 

@@ -1,0 +1,14 @@
+#!/bin/sh
+# There is nothing to configure: the Makefile checks what it needs.
+# This is for the habit of ./configure && make && make install.
+for arg; do
+  case $arg in
+    --prefix=*)
+      echo "configure: nothing to configure: run make, then make install PREFIX=${arg#--prefix=}" >&2
+      exit 1 ;;
+    *)
+      echo "configure: nothing to configure, and no options: run make, then make install" >&2
+      exit 1 ;;
+  esac
+done
+echo "Nothing to configure: run make, then make install."

@@ -10,6 +10,8 @@ README.md is for users, NOTES.md for maintainers.
                       to the runtime or compiler, seconds after one to C code
     make check        quick tests, seconds
     make test         all tests, about a minute; 95/96 upstream files pass
+    make check-build  that wrong ways to build stop at once with one clear
+                      line (tests/build.sh; make test runs it too)
     make bench        start-up and scmutils timings
     make V=1          show the full commands
     build/mechanics tests/bench.scm      a script runs like this

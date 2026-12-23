@@ -38,6 +38,7 @@ USA.
 #include "trap.h"
 #include "lookup.h"
 #include "fasl.h"
+#include "option.h"
 #include <setjmp.h>
 
 #ifdef ENABLE_GC_DEBUGGING_TOOLS
@@ -589,9 +590,17 @@ When the file is reloaded, PROCEDURE is called with an argument of #F.")
 
       result
 	= (write_fasl_file (prim_table_start, c_code_table_start, handle));
-
       if (!close_fasl_output_file (handle))
-	OS_file_remove (filename);
+	result = false;
+      if (!result)
+	{
+	  /* Say why (a full disk, say): the runtime says only "Disk save
+	     failed!".  And leave no band cut short.  */
+	  outf_error ("%s: can't write %s: %s\n",
+		      (program_basename ()), filename, (strerror (errno)));
+	  outf_flush_error ();
+	  OS_file_remove (filename);
+	}
     }
   PRIMITIVE_RETURN (BOOLEAN_TO_OBJECT (result));
 }
