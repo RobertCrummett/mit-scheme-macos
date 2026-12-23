@@ -611,7 +611,13 @@ USA.
 	(fluid-let ((standard-error-hook #!default))
 	  (parameterize ((param:standard-error-hook #f))
 	    (hook condition)))))
+  (if batch-error-handler
+      (batch-error-handler condition))
   (repl/start (push-repl 'inherit condition '() "error>")))
+
+;; Set at each start by runtime/command-line.scm: in batch mode, an
+;; error ends Scheme instead of starting an error REPL.
+(define batch-error-handler #f)
 
 (define (standard-warning-handler condition)
   (let ((hook

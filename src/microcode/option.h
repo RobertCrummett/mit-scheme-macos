@@ -56,6 +56,7 @@ extern unsigned long option_heap_size;
 extern unsigned long option_constant_size;
 extern unsigned long option_stack_size;
 
+extern const char * program_basename (void);
 extern void read_command_line_options (int argc, const char ** argv);
 
 /* The script named on the command line, or 0.  */

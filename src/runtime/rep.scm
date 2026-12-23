@@ -658,16 +658,23 @@ USA.
 	      rest))
 	'())))
 
+;; On one line: ";To continue: (restart 2) Specify an argument to use
+;; in its place. (restart 1) Return to read-eval-print level 1."
 (define (condition-restarts-message condition)
   (cmdl-message/active
    (lambda (port)
-     (fresh-line port)
-     (write-string ";To continue, call RESTART with an option number:" port)
-     (write-restarts (filter-restarts (condition/restarts condition)) port
-       (lambda (index port)
-	 (write-string "; (RESTART " port)
-	 (write index port)
-	 (write-string ") =>" port))))))
+     (let ((restarts (filter-restarts (condition/restarts condition))))
+       (if (pair? restarts)
+	   (begin
+	     (fresh-line port)
+	     (write-string ";To continue:" port)
+	     (do ((restarts restarts (cdr restarts))
+		  (index (length restarts) (- index 1)))
+		 ((not (pair? restarts)))
+	       (write-string " (restart " port)
+	       (write index port)
+	       (write-string ") " port)
+	       (write-restart-report (car restarts) port))))))))
 
 (define (make-repl-state prompt environment condition)
   (%make-repl-state prompt

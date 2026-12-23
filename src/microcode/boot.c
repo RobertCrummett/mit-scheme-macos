@@ -31,6 +31,7 @@ USA.
 #include "prims.h"
 #include "option.h"
 #include "ostop.h"
+#include <unistd.h>
 
 extern void init_exit_scheme (void);
 extern void OS_announcement (void);
@@ -139,6 +140,19 @@ start_scheme (void)
 {
   SCHEME_OBJECT expr;
 
+  if (option_fasl_file == 0)
+    {
+      const char * problem = (band_problem (option_band_file));
+      if (problem != 0)
+	{
+	  /* A band built into the program (embedded.c) is not on disk.  */
+	  bool built_in = ((access (option_band_file, R_OK)) != 0);
+	  outf_fatal ("%s: can't load %s%s: %s\n", (program_basename ()),
+		      (built_in ? "the band built in" : "the band "),
+		      (built_in ? "" : option_band_file), problem);
+	  termination_usage_error ();
+	}
+    }
   if (!option_batch_mode && !option_show_version && !option_show_help)
     {
       outf_console ("MIT/GNU Scheme running under %s\n", OS_Variant);
@@ -197,8 +211,11 @@ start_scheme (void)
   /* Go to it! */
   if (! ((SP_OK_P (stack_pointer)) && (Free <= heap_alloc_limit)))
     {
-      outf_fatal ("Configuration won't hold initial data.\n");
-      termination_init_error ();
+      outf_fatal ("%s: the %s is too small to start: give a larger --%s,"
+		  " or none\n", (program_basename ()),
+		  ((SP_OK_P (stack_pointer)) ? "heap" : "stack"),
+		  ((SP_OK_P (stack_pointer)) ? "heap" : "stack"));
+      termination_usage_error ();
     }
   ENTRY_HOOK ();
   Enter_Interpreter ();

@@ -135,97 +135,65 @@ unsigned long option_stack_size;
 #  define DEFAULT_STD_BAND "all.com"
 #endif
 
-static const char *
+const char *
 program_basename (void)
 {
   const char * slash = (strrchr (scheme_program_name, '/'));
   return ((slash == 0) ? scheme_program_name : (slash + 1));
 }
 
+/* A script that cannot be read stops Scheme at once, plainly.  */
+static void
+check_script (const char * name)
+{
+  struct stat s;
+  FILE * f;
+  if (((stat (name, (&s))) == 0) && (S_ISDIR (s.st_mode)))
+    {
+      outf_fatal ("%s: can't run %s: it is a folder\n",
+		  (program_basename ()), name);
+      termination_usage_error ();
+    }
+  f = (fopen (name, "r"));
+  if (f == 0)
+    {
+      outf_fatal ("%s: can't run %s: %s\n",
+		  (program_basename ()), name, (strerror (errno)));
+      termination_usage_error ();
+    }
+  fclose (f);
+}
+
+/* What MIT's scmutils release in src/scmutils is called.  */
+#define SCMUTILS_VERSION "20230902"
+
 void
 print_help (void)
 {
-  outf_fatal ("Usage: mit-scheme [--OPTION ARG ...] [FILE [ARG ...]]\n\
+  outf_console ("\
+Usage: mit-scheme [OPTION ...] [FILE [ARG ...]]\n\
 \n\
-With a FILE, Scheme runs it as a script, in batch mode, with the ARGs\n\
-as (command-line-arguments), and exits.  Run as \"mechanics\", it starts\n\
-with scmutils.  The options may appear in any order before FILE.\n\
+  mit-scheme               the REPL\n\
+  mechanics                the REPL with scmutils (SICM); a link to mit-scheme\n\
+  mit-scheme FILE ARG ...  run FILE, with the ARGs as (command-line-arguments);\n\
+                           on an error, prints FILE:LINE: message and exits 14\n\
 \n\
---library PATH\n\
-  Sets the library search path to PATH.  This is a colon-separated\n\
-  list of directories that is searched to find various library files,\n\
-  such as bands.  If this option is not given, the value of the\n\
-  environment variable MITSCHEME_LIBRARY_PATH is used; if that isn't\n\
-  defined, the directory the program is in.\n\
+Options, in any order before FILE:\n\
+  --load FILE ...    load the FILEs, then start the REPL\n\
+  --eval EXPR ...    evaluate the EXPRs, then start the REPL\n\
+  --args ARG ...     add the ARGs to (command-line-arguments)\n\
+  --quiet            no banner; reading a pipe or file, an error exits with 14\n\
+  --debug            on an error in a script or with --quiet, enter the REPL\n\
+  --no-init-file     do not load ~/.scheme.init\n\
+  --heap BLOCKS      more memory, in 8 KB blocks: --heap 200000 adds 1.6 GB\n\
+  --version, --help\n\
+Also: --band FILE, --library PATH, --stack BLOCKS, --interactive, --emacs.\n\
 \n\
---band FILENAME\n\
-  Specifies the initial band to be loaded.  Searches for FILENAME in\n\
-  the working directory, the library directories and the program\n\
-  itself, which has all.com and mechanics.com.  If this option is not\n\
-  given, the environment variable MITSCHEME_BAND is used, or if that\n\
-  is not defined, the program's mechanics.com when it is run as\n\
-  \"mechanics\", else its all.com.\n\
-\n\
---fasl FILENAME\n\
-  Specifies that a cold load should be performed, using FILENAME as\n\
-  the initial file to be loaded.  If this option isn't given, a normal\n\
-  load is performed instead.  This option may not be used together\n\
-  with the \"--band\" option.\n\
-\n\
---heap BLOCKS\n\
-  Specifies the size of the heap in 1024-word blocks.  Overrides any\n\
-  default.\n\
-\n\
---constant BLOCKS\n\
-  Specifies the size of constant space in 1024-word blocks.  Overrides\n\
-  any default.\n\
-\n\
---stack BLOCKS\n\
-  Specifies the size of the stack in 1024-word blocks.  Overrides any\n\
-  default.\n\
-\n\
---option-summary\n\
-  Causes Scheme to write option values to standard error.\n\
-\n\
---help\n\
-  Causes Scheme to report the available command line options.\n\
-\n\
---version\n\
-  Causes Scheme to report versions and copyrights, then exit.\n\
-\n\
---batch-mode, --quiet, --silent\n\
-  Suppresses the startup report of versions and copyrights, and the\n\
-  valediction.\n\
-\n\
---emacs\n\
-  Specifies that Scheme is running as a subprocess of GNU Emacs.\n\
-  This option is automatically supplied by GNU Emacs, and should not\n\
-  be given under other circumstances.\n\
-\n\
---interactive\n\
-  If this option isn't specified, and Scheme's standard I/O is not a\n\
-  terminal, Scheme will detach itself from its controlling terminal.\n\
-  This will prevent it from getting signals sent to the process group\n\
-  of that terminal.  If this option is specified, Scheme will not\n\
-  detach itself from the controlling terminal.\n\
-\n\
---nocore\n\
-  Specifies that Scheme should not generate a core dump under any\n\
-  circumstances.\n\
-"
-#ifdef __APPLE__
-"\n\
---macosx-application\n\
-  Specifies that Scheme is running as a Mac OS X application.\n\
-  This option is automatically supplied when the application is\n\
-  launched from an icon, and should not be given under other\n\
-  circumstances.\n\
-"
-#endif /* __APPLE__ */
-"\n\
---prepend-library DIRNAME\n\
-  Adds DIRNAME to the front of the library search path.  This option\n\
-  takes one value and can be specified once.\n");
+Example: mechanics orbit.scm 0.1\n\
+  (or ./orbit.scm 0.1, if its first line is #!/usr/bin/env mechanics)\n\
+In the REPL, (help) shows how to explore: (apropos \"name\"), (pa procedure),\n\
+(pp procedure), and in mechanics (source 'name).\n");
+  outf_flush_console ();
 }
 
 #ifndef DEFAULT_HEAP_SIZE
@@ -403,7 +371,8 @@ option_argument (const char * option, bool argument_p, void * value_cell)
    option.  */
 static const char * runtime_options []
   = { "load", "eval", "args", 0,
-      "no-init-file", "suspend-file", "no-suspend-file", "help", "version", 0 };
+      "no-init-file", "suspend-file", "no-suspend-file", "help", "version",
+      "debug", 0 };
 
 /* 0 if OPTION is not one of the runtime's, else 1 or (with arguments) 2.  */
 static int
@@ -418,6 +387,116 @@ runtime_option_kind (const char * option)
   return (0);
 }
 
+
+/* The edit distance of A and B, at most 99.  */
+static unsigned int
+edit_distance (const char * a, const char * b)
+{
+  unsigned int row [100];
+  size_t n = (strlen (b));
+  size_t i;
+  size_t j;
+  if (n > 98)
+    return (99);
+  for (j = 0; (j <= n); j += 1)
+    (row[j]) = j;
+  for (i = 1; ((a[i - 1]) != '\0'); i += 1)
+    {
+      unsigned int diagonal = (row[0]);
+      (row[0]) = i;
+      for (j = 1; (j <= n); j += 1)
+	{
+	  unsigned int above = (row[j]);
+	  unsigned int best = (diagonal + (((a[i - 1]) == (b[j - 1])) ? 0 : 1));
+	  if ((above + 1) < best)
+	    best = (above + 1);
+	  if (((row[j - 1]) + 1) < best)
+	    best = ((row[j - 1]) + 1);
+	  (row[j]) = best;
+	  diagonal = above;
+	}
+    }
+  return (((row[n]) > 99) ? 99 : (row[n]));
+}
+
+/* How unlike OPTION the option NAME is: 1 if OPTION begins it, else the
+   edit distance; 99 for the options not to suggest.  */
+static unsigned int
+option_score (const char * option, const char * name)
+{
+  static const char * hidden []
+    = { "compiler", "edwin", "large", "utab", "utabmd", "option-summary",
+	"macosx-application", "silent", "batch-mode", 0 };
+  size_t length = (strlen (option));
+  const char ** scan;
+  for (scan = hidden; ((*scan) != 0); scan += 1)
+    if ((strcmp ((*scan), name)) == 0)
+      return (99);
+  return (((strncmp (option, name, length)) == 0)
+	  ? 1
+	  : (edit_distance (option, name)));
+}
+
+/* Whether TEXT, as "--a or --b", has NAME (--help and --version are
+   the microcode's and the runtime's).  */
+static bool
+option_listed_p (const char * text, const char * name)
+{
+  size_t n = (strlen (name));
+  const char * scan = text;
+  while ((scan = (strstr (scan, "--"))) != 0)
+    {
+      scan += 2;
+      if (((strncmp (scan, name, n)) == 0)
+	  && (((scan[n]) == '\0') || ((scan[n]) == ' ')))
+	return (true);
+    }
+  return (false);
+}
+
+/* The options most like OPTION, of the microcode's (DESCRIPTORS up to
+   END) and the runtime's, if within two edits: as "--heap or --help",
+   or "" if none is.  */
+static const char *
+closest_options (const char * option,
+		 struct option_descriptor * descriptors,
+		 struct option_descriptor * end)
+{
+  static char text [100];
+  const char * names [100];
+  unsigned int n_names = 0;
+  unsigned int best = 3;
+  unsigned int i;
+  const char ** scan;
+  struct option_descriptor * d;
+  /* runtime_options is two lists, each ended by 0.  */
+  for (scan = runtime_options; ((*scan) != 0); scan += 1)
+    (names[n_names++]) = (*scan);
+  for (scan += 1; ((*scan) != 0); scan += 1)
+    (names[n_names++]) = (*scan);
+  for (d = descriptors; ((d < end) && (n_names < 100)); d += 1)
+    (names[n_names++]) = (d->option);
+  for (i = 0; (i < n_names); i += 1)
+    {
+      unsigned int score = (option_score (option, (names[i])));
+      if (score < best)
+	best = score;
+    }
+  (text[0]) = '\0';
+  if (best > 2)
+    return (text);
+  for (i = 0; (i < n_names); i += 1)
+    if (((option_score (option, (names[i]))) == best)
+	&& (!option_listed_p (text, (names[i])))
+	&& ((strlen (text)) + (strlen (names[i])) + 8) < (sizeof (text)))
+      {
+	if ((text[0]) != '\0')
+	  strcat (text, " or ");
+	strcat (text, "--");
+	strcat (text, (names[i]));
+      }
+  return (text);
+}
 
 /* As option-keyword? in runtime/command-line.scm.  */
 static bool
@@ -487,8 +566,9 @@ parse_options (int argc, const char ** argv)
 		  }
 		else
 		  {
-		    outf_fatal ("%s: option --%s requires an argument.\n",
-				(program_basename ()), option);
+		    outf_fatal ("%s: --%s needs an argument (see %s --help)\n",
+				(program_basename ()), option,
+				(program_basename ()));
 		    termination_usage_error ();
 		  }
 	      }
@@ -508,9 +588,12 @@ parse_options (int argc, const char ** argv)
 	  int kind = (runtime_option_kind (option));
 	  if ((scan_desc == end_desc) && (kind == 0))
 	    {
-	      outf_fatal ("%s: unknown option %s (%s --help lists them)\n",
-			  (program_basename ()), argument,
-			  (program_basename ()));
+	      const char * like
+		= (closest_options (option, descriptors, end_desc));
+	      outf_fatal ("%s: unknown option %s", (program_basename ()), argument);
+	      if ((like[0]) != '\0')
+		outf_fatal ("; did you mean %s?", like);
+	      outf_fatal (" (see %s --help)\n", (program_basename ()));
 	      termination_usage_error ();
 	    }
 	  (unused[n_unused++]) = argument;
@@ -588,7 +671,7 @@ standard_numeric_option (const char * option,
       unsigned long n = (strtoul (optval, (&end), 0));;
       if ((end == optval) || ((*end) != '\0'))
 	{
-	  outf_fatal ("%s: illegal argument for option --%s: %s\n",
+	  outf_fatal ("%s: --%s needs a whole number, not %s\n",
 		      (program_basename ()), option, optval);
 	  termination_usage_error ();
 	}
@@ -788,23 +871,25 @@ search_path_for_file (const char * option,
   else
     {
       const char ** scan_path = option_library_path;
-      outf_fatal ("%s: can't find a readable %s",
-		  scheme_program_name,
-		  (default_p ? "default" : "file"));
+      const char * separator = (default_p ? "" : " or ");
+      outf_fatal ("%s: can't find %s", (program_basename ()), filename);
       if (option != 0)
-	outf_fatal (" for option --%s", option);
-      outf_fatal (".\n");
-      outf_fatal ("\tsearched for file %s in these directories:\n", filename);
+	outf_fatal (" (--%s)", option);
+      outf_fatal (" in ");
       if (!default_p)
-	outf_fatal ("\t.\n");
+	outf_fatal ("the current folder");
       while (1)
 	{
 	  const char * element = (*scan_path++);
 	  if (element == 0)
 	    break;
-	  outf_fatal ("\t%s\n", element);
+	  outf_fatal ("%s%s", separator, element);
+	  separator = " or ";
 	}
-      termination_init_error ();
+      if ((option != 0) && ((strcmp (option, "band")) == 0))
+	outf_fatal ("; leave out --band to use the band built in");
+      outf_fatal ("\n");
+      termination_usage_error ();
       /*NOTREACHED*/
       return (0);
     }
@@ -825,9 +910,10 @@ standard_filename_option (const char * option,
 	{
 	  if (fail_p)
 	    {
-	      outf_fatal ("%s: can't read file %s for option --%s.\n",
-			  scheme_program_name, optval, option);
-	      termination_init_error ();
+	      outf_fatal ("%s: can't read %s (--%s): %s\n",
+			  (program_basename ()), optval, option,
+			  (strerror (errno)));
+	      termination_usage_error ();
 	    }
 	  return (string_copy (optval));
 	}
@@ -1059,16 +1145,21 @@ read_command_line_options (int argc, const char ** argv)
 				option_raw_stack,
 				STACK_SIZE_VARIABLE,
 				DEFAULT_STACK_SIZE));
-  if (option_show_version)
-    {
-      outf_console ("%s\n", PACKAGE_STRING);
-      outf_flush_console ();
-    }
   if (option_show_help)
     {
-      option_batch_mode = true;
       print_help ();
+      exit (0);
+    }
+  if (option_show_version)
+    {
+      outf_console ("MIT/GNU Scheme %s, with scmutils %s (as mechanics),"
+		    " for macOS on Apple silicon\n",
+		    PACKAGE_VERSION, SCMUTILS_VERSION);
+      outf_flush_console ();
+      exit (0);
     }
   if (option_summary)
     describe_options ();
+  if (option_script != 0)
+    check_script (option_script);
 }

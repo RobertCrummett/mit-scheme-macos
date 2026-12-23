@@ -41,6 +41,11 @@ output: `build/test`.
   name and rejects any option it and the runtime do not know. Its list
   of the runtime's options (`runtime_options` in `option.c`) must match
   `runtime/command-line.scm`.
+- **Messages**: a failure is one line, saying what is wrong and what to
+  do; `tests/run.sh` checks each word for word ("Messages" in
+  NOTES.md). Before the band runs, the microcode must not signal an
+  error (no handler yet: "Microcode Error: No error handlers"); check
+  and exit with `termination_usage_error`.
 - **Strings from C** may have 1, 2 or 3 bytes per character (UTF-8 is
   decoded): never check them with `STRING_P` or size them by `strlen`;
   use `STRING_ARG` and `os_string_words` (NOTES.md, "Names in UTF-8").

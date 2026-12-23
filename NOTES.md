@@ -87,6 +87,33 @@ comment (`runtime/reader.scm`). Output to a closed pipe ends the
 program by SIGPIPE (`microcode/uxio.c`); Scheme ignores that signal for
 its other pipes.
 
+## Messages
+
+Each failure says in one line what is wrong and what to do, on standard
+error. Before Scheme starts (exit code 1), from the microcode:
+
+    mit-scheme: unknown option --lod; did you mean --load? (see mit-scheme --help)
+    mit-scheme: can't load the band built in: the heap is too small for it: give a larger --heap, or none
+    mit-scheme: can't run nosuch.scm: No such file or directory
+
+The closest options are those within two edits, or that the word
+begins (`option.c`). `--help` and `--version` print and exit at once,
+without a band. The band is checked (`band_problem` in `fasload.c`)
+before it is loaded, since an error while loading it has no handler.
+
+An error in a script, or in batch mode (`--quiet`) with input that is
+not a terminal, prints `FILE:LINE: report` and exits with 14
+(`error-exit` in `runtime/command-line.scm`; `batch-error-handler` in
+`runtime/error.scm`). FILE:LINE is where the top-level form being read
+or evaluated starts, in the innermost file being loaded: `load.scm`
+counts the forms, and the file is read again, from a string, to find
+the line. The line editor adds "did you mean" for an unbound name, also
+in the REPL (`error-hint`, `similar-names` in `repl/line-edit.scm`).
+`--debug` starts the error REPL instead. MIT's list of restarts is one
+line (`condition-restarts-message` in `runtime/rep.scm`). `(help)`, in
+`repl/line-edit.scm`, lists `apropos`, `pa`, `pp`, `source` (mechanics)
+and the editor's keys.
+
 ## Names in UTF-8
 
 Scheme keeps strings in one, two or three bytes per character, and the
@@ -159,8 +186,8 @@ this port changes to know `macos`).
 
 `make check` (seconds): `tests/macos.scm` (compiled code in both views,
 the built-in files, names that are not ASCII, scmutils, graphics),
-`tests/repl.py` (the REPL in a pseudo-terminal) and scripts
-(`tests/run.sh`). `make test` adds MIT Scheme's tests, run on a copy in
+`tests/repl.py` (the REPL in a pseudo-terminal), scripts and each
+message above (`tests/run.sh`). `make test` adds MIT Scheme's tests, run on a copy in
 `build/test`: 95 of 96 test files pass. `microcode/test-flonum-except`
 fails its trap cases because Apple's cores do not trap on
 floating-point exceptions. After a change to the microcode or the

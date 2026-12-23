@@ -299,6 +299,7 @@ extern SCHEME_OBJECT memory_to_string_no_gc (unsigned long, const void *);
 extern SCHEME_OBJECT char_pointer_to_string (const char *);
 extern SCHEME_OBJECT char_pointer_to_string_no_gc (const char *);
 extern unsigned long os_string_words (const char *);
+extern const char * band_problem (const char *);
 extern bool os_string_p (SCHEME_OBJECT);
 extern char * string_to_os (SCHEME_OBJECT, void * (*) (size_t));
 extern char * os_string_arg (int);

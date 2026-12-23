@@ -84,9 +84,17 @@ USA.
 	  (warn "Unhandled command line options:" (reverse unused))))
 
     (set! *command-line-arguments* '())
+    (set! debug-errors? #f)
     (let ((unused (or ((ucode-primitive get-unused-command-line 0)) '#())))
       (parameterize ((param:load-init-file? #t))
 	(process-keyword (vector->list unused) '())
+	;; Batch mode, with input that is not a terminal: an error ends
+	;; Scheme, as in a script.
+	(set! batch-error-handler
+	      (and (nearest-cmdl/batch-mode?)
+		   (not (let ((channel (input-port-channel (console-i/o-port))))
+			  (and channel (channel-type=terminal? channel))))
+		   error-exit-unless-debugging))
 	(for-each (lambda (act) (act))
 		  (reverse after-parsing-actions))
 	(if (and (param:load-init-file?)
@@ -99,22 +107,119 @@ USA.
 ;;; too, in microcode/option.c), with the arguments after it as
 ;;; (command-line-arguments), and then Scheme exits.  An error that the
 ;;; script does not handle ends it, with the error's message on standard
-;;; error and the exit code 14, as for an error in batch mode.
+;;; error and the exit code 14, as for an error in batch mode.  With
+;;; --debug, the error REPL starts instead.
 (define (run-script filename)
   (run-in-nearest-repl
    (lambda (repl)
-     (parameterize ((param:standard-error-hook script-error)
+     (parameterize ((param:standard-error-hook error-exit-unless-debugging)
 		    (param:suppress-loading-message? #t))
        (load filename (repl/environment repl)))
      (exit 0))))
 
-(define (script-error condition)
-  (let ((port (console-error-port)))
+(define debug-errors? #f)		;--debug
+
+;; The options' actions run after all are parsed, in order: --debug may
+;; come after the script's error hook is set.
+(define (error-exit-unless-debugging condition)
+  (if (not debug-errors?)
+      (error-exit condition)))
+
+;;; "FILE:LINE: " and the error's report, on standard error, and the exit
+;;; code 14.  FILE:LINE is where the top-level form that was being read
+;;; or evaluated starts, in the innermost file being loaded; with no
+;;; file, the report is MIT's ";report".  error-hint, if set (by the line
+;;; editor, src/repl/line-edit.scm), adds a hint, as "did you mean for?"
+;;; for an unbound variable.  Also batch-error-handler (runtime/error.scm)
+;;; in batch mode with input that is not a terminal.
+(define (error-exit condition)
+  (let ((port (console-error-port))
+	(where (guarded error-location #f))
+	(hint (and error-hint (guarded (lambda () (error-hint condition)) #f))))
+    (fresh-line (console-i/o-port))
     (flush-output (console-i/o-port))
-    (write-string ";" port)
-    (write-condition-report condition port)
+    (if where
+	(begin
+	  (write-string where port)
+	  (write-string ": " port))
+	(write-string ";" port))
+    ;; Its own report names the port, not where the form starts.
+    (if (and where
+	     (string=? "premature-eof"
+			(condition-type/name (condition/type condition))))
+	(write-string "Premature EOF: the form that starts here is not closed"
+		      port)
+	(write-condition-report condition port))
+    (if hint
+	(begin
+	  (write-string "; " port)
+	  (write-string hint port)))
     (newline port)
     (exit 14)))
+
+(define error-hint #f)
+
+(define (guarded thunk default)		;THUNK's value, or DEFAULT on an error
+  (call-with-current-continuation
+    (lambda (k)
+      (with-exception-handler (lambda (condition) condition (k default))
+	thunk))))
+
+(define (error-location)
+  (let ((form (param:loading-form)))
+    (and form
+	 (string-append (enough-namestring (car form))
+			":"
+			(number->string
+			 (form-line (file-text (car form)) (cadr form)))))))
+
+(define (file-text pathname)
+  (call-with-input-file pathname
+    (lambda (port)
+      (let ((builder (string-builder)))
+	(let loop ()
+	  (let ((char (read-char port)))
+	    (if (eof-object? char)
+		(builder)
+		(begin
+		  (builder char)
+		  (loop)))))))))
+
+;; The line where the top-level form number N (from 0) of TEXT starts:
+;; read again, from a string, which has positions.
+(define (form-line text n)
+  (let ((port (open-input-string text)))
+    (do ((i 0 (+ i 1)))
+	((not (< i n)))
+      (read port))
+    (let ((start (datum-start text ((textual-port-operation port 'position)
+				    port))))
+      (do ((i 0 (+ i 1))
+	   (line 1 (if (char=? #\newline (string-ref text i)) (+ line 1) line)))
+	  ((not (< i start)) line)))))
+
+;; Past the white space and comments at START (and a "#!" line).
+(define (datum-start text start)
+  (let ((end (string-length text)))
+    (define (at? i string)
+      (and (<= (+ i (string-length string)) end)
+	   (string=? string (substring text i (+ i (string-length string))))))
+    (define (line-end i)
+      (if (and (< i end) (not (char=? #\newline (string-ref text i))))
+	  (line-end (+ i 1))
+	  i))
+    (define (comment-end i depth)	;after the "|#" that closes "#|"
+      (cond ((>= i end) end)
+	    ((at? i "|#") (if (= depth 1) (+ i 2) (comment-end (+ i 2) (- depth 1))))
+	    ((at? i "#|") (comment-end (+ i 2) (+ depth 1)))
+	    (else (comment-end (+ i 1) depth))))
+    (let loop ((i start))
+      (cond ((>= i end) end)
+	    ((char-whitespace? (string-ref text i)) (loop (+ i 1)))
+	    ((char=? #\; (string-ref text i)) (loop (line-end i)))
+	    ((or (at? i "#!/") (at? i "#! ")) (loop (line-end i)))
+	    ((at? i "#|") (loop (comment-end (+ i 2) 1)))
+	    (else i)))))
 
 (define (find-keyword-parser keyword)
   (let ((entry (assoc (strip-leading-hyphens keyword) *command-line-parsers*)))
@@ -302,6 +407,12 @@ USA.
 			     environment
 			     repl)))))
      "Evaluates the argument expressions as if in the REPL.")
+
+   (simple-command-line-parser "debug"
+     (lambda ()
+       (set! debug-errors? #t)
+       unspecific)
+     "On an error in a script, or in batch mode, starts the error REPL.")
 
    (simple-command-line-parser "help" show-command-line-options #f)
 

@@ -159,11 +159,21 @@ USA.
 	  (eval-r7rs-source source)
 	  (call-with-input-file pathname
 	    (lambda (port)
-	      (let loop ((value unspecific))
-		(let ((sexp (read port)))
-		  (if (eof-object? sexp)
-		      value
-		      (loop (repl-eval sexp environment)))))))))))
+	      ;; (PATHNAME N): the form being read or evaluated is the
+	      ;; Nth, from 0, for the FILE:LINE of an error in a script
+	      ;; (runtime/command-line.scm).
+	      (let ((form (list pathname 0)))
+		(parameterize ((param:loading-form form))
+		  (let loop ((value unspecific))
+		    (let ((sexp (read port)))
+		      (if (eof-object? sexp)
+			  value
+			  (let ((value (repl-eval sexp environment)))
+			    (set-car! (cdr form) (+ (cadr form) 1))
+			    (loop value)))))))))))))
+
+(define-deferred param:loading-form
+  (make-unsettable-parameter #f))
 
 (define (wrap-loader pathname loader)
   (lambda (environment purify?)

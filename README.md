@@ -80,6 +80,12 @@ or saves the picture; from Scheme,
     Ctrl-G       stops a computation (Ctrl-C asks what to do)
     Ctrl-D       on an empty line, exits
 
+`(help)` shows how to look around: `(apropos "integr")` lists the
+names that contain "integr", `(pa procedure)` its parameters,
+`(pp procedure)` its definition, and in mechanics `(source 'name)`
+where scmutils defines it. A name that is not bound gets a "Did you
+mean" of the names a slip away.
+
 After an error the same prompt comes back, as in Python; for MIT
 Scheme's own `2 error>` levels and debugger, put `(error-levels #t)` in
 `~/.mit-scheme/repl-settings.scm`, which also takes `(colors #f)`,
@@ -93,8 +99,11 @@ when the REPL starts.
 `mit-scheme FILE ARG...` (or `mechanics FILE ARG...`) loads FILE with
 no banner and exits: with 0 at its end, with the status it gives to
 `(exit n)`, or with 14 after an error it does not handle, whose message
-goes to standard error. `(command-line-arguments)` is the list of ARGs.
-A first line `#!/usr/bin/env mechanics` makes FILE a command of its own.
+goes to standard error with the file and line, as
+`orbit.scm:12: Unbound variable: lagrange-equation; did you mean Lagrange-equations?`.
+`--debug` (before FILE) starts MIT's error REPL instead.
+`(command-line-arguments)` is the list of ARGs. A first line
+`#!/usr/bin/env mechanics` makes FILE a command of its own.
 
 The options of MIT Scheme still work: `--load`, `--eval`, `--quiet`,
 `--heap BLOCKS`, `--band`, `--library`; `mit-scheme --help` lists them.

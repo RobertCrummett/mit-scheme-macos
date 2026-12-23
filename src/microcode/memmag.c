@@ -33,6 +33,7 @@ USA.
 #include "gccode.h"
 #include "osscheme.h"
 #include "ostop.h"
+#include "option.h"
 
 #ifdef __WIN32__
    extern void win32_allocate_registers (void);
@@ -117,7 +118,8 @@ setup_memory (unsigned long heap_size,
   /* Consistency check 1 */
   if ((heap_size == 0) || (stack_size == 0))
     {
-      outf_fatal ("Configuration won't hold initial data.\n");
+      outf_fatal ("%s: --heap and --stack must be more than 0\n",
+		  (program_basename ()));
       outf_flush_fatal ();
       exit (1);
     }

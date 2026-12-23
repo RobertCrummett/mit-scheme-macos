@@ -71,13 +71,14 @@ check () {
 check arguments 0 '("a" "b c" "é")' "$bin/mit-scheme" args.scm a "b c" é
 check '#! line' 0 '("x")' env PATH="$bin:$PATH" ./args.scm x
 check exit-status 3 '' "$bin/mit-scheme" exit.scm
-check error 14 'before;The object 5, passed as the first argument to car, is not the correct type.' \
+check error 14 'before
+error.scm:2: The object 5, passed as the first argument to car, is not the correct type.' \
   "$bin/mit-scheme" error.scm
 check mechanics 0 '(* 3 (expt y 2))' "$bin/mechanics" mechanics.scm
 check options-in-any-order 0 '42' "$bin/mit-scheme" --no-init-file --quiet \
   --eval '(begin (display 42) (exit 0))'
 check closed-pipe 0 '0' sh -c "\"$bin/mit-scheme\" forever.scm | head -1"
-check unknown-option 1 'mit-scheme: unknown option --no-init (mit-scheme --help lists them)' \
+check unknown-option 1 'mit-scheme: unknown option --no-init; did you mean --no-init-file? (see mit-scheme --help)' \
   "$bin/mit-scheme" --no-init args.scm a
 # "-" is an argument of --args, not a script (which would be batch mode).
 cat > "$s/dash.scm" <<'S'
@@ -103,6 +104,44 @@ cat > "$s/moved.scm" <<'S'
 S
 check moved-program 0 '(source macos)' "$moved/mit-scheme" moved.scm
 check moved-mechanics 0 '(* 3 (expt y 2))' "$moved/mechanics" mechanics.scm
+
+echo "== messages"
+# One line, saying what is wrong and what to do.
+printf '(define (f x)\n  (car x))\n\n#| a\n comment |#\n; another\n(f 5)\n' > "$s/nested.scm"
+printf '(display "in main")\n(newline)\n(load "nested.scm")\n' > "$s/main.scm"
+printf '(display "hi")\n(newline\n' > "$s/unclosed.scm"
+printf '#!/usr/bin/env mechanics\n(lagrange-equation 1)\n' > "$s/slip.scm"
+head -c 4096 /dev/zero > "$s/bad.com"
+check help-usage 0 'Usage: mit-scheme [OPTION ...] [FILE [ARG ...]]' \
+  sh -c "\"$bin/mit-scheme\" --help | head -1"
+check help-explore 0 '1' sh -c "\"$bin/mit-scheme\" --help | grep -c '(help) shows'"
+check version 0 'MIT/GNU Scheme 12.1, with scmutils 20230902 (as mechanics), for macOS on Apple silicon' \
+  "$bin/mit-scheme" --version
+check option-slip 1 'mit-scheme: unknown option --lod; did you mean --load? (see mit-scheme --help)' \
+  "$bin/mit-scheme" --lod main.scm
+check option-argument 1 'mit-scheme: --heap needs a whole number, not lots' \
+  "$bin/mit-scheme" --heap lots
+check no-band 1 "mit-scheme: can't read /nonexistent/x.com (--band): No such file or directory" \
+  "$bin/mit-scheme" --band /nonexistent/x.com
+check bad-band 1 "mit-scheme: can't load the band bad.com: it is not a band (a file saved by disk-save)" \
+  "$bin/mit-scheme" --band bad.com
+check small-heap 1 "mit-scheme: can't load the band built in: the heap is too small for it: give a larger --heap, or none" \
+  "$bin/mit-scheme" --heap 1
+check no-script 1 "mit-scheme: can't run nosuch.scm: No such file or directory" \
+  "$bin/mit-scheme" nosuch.scm
+check folder-script 1 "mit-scheme: can't run .: it is a folder" "$bin/mit-scheme" .
+check error-line 14 'in main
+nested.scm:7: The object 5, passed as the first argument to car, is not the correct type.' \
+  "$bin/mit-scheme" main.scm
+check unclosed 14 'hi
+unclosed.scm:2: Premature EOF: the form that starts here is not closed' \
+  "$bin/mit-scheme" unclosed.scm
+check did-you-mean 14 'slip.scm:2: Unbound variable: lagrange-equation; did you mean Lagrange-equations?' \
+  "$bin/mechanics" slip.scm
+check batch-error 14 ';The object 5, passed as the first argument to car, is not the correct type.' \
+  sh -c "echo '(car 5) (display 2)' | \"$bin/mit-scheme\" --quiet"
+check debug 0 '1' sh -c "echo '(exit 0)' | \"$bin/mit-scheme\" --debug error.scm 2>&1 |
+  grep -c '^;To continue: (restart 2) Specify an argument to use in its place. (restart 1) Return to read-eval-print level 1.\$'"
 
 if [ "$all" = all ]; then
   echo "== MIT Scheme's tests (tests/check.scm)"

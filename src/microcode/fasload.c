@@ -238,6 +238,46 @@ can, however, be any file which can be loaded with BINARY-FASLOAD.")
   PRIMITIVE_RETURN (UNSPECIFIC);
 }
 
+/* Whether the band whose header is H fits in memory.  */
+static bool
+band_fits_p (fasl_header_t * h)
+{
+  return
+    (allocations_ok_p
+     ((FASLHDR_CONSTANT_SIZE (h)),
+      ((REQUIRED_HEAP (h))
+       + (((FASLHDR_VERSION (h)) >= FASL_VERSION_EPHEMERONS)
+	  ? (compute_extra_ephemeron_space (FASLHDR_EPHEMERON_COUNT (h)))
+	  : 0)),
+      (FASLHDR_HEAP_RESERVED (h))));
+}
+
+/* Why the band FILE_NAME cannot be loaded, or 0.  */
+const char *
+band_problem (const char * file_name)
+{
+  fasl_file_handle_t handle;
+  fasl_header_t h;
+  const char * problem = 0;
+  if (!open_fasl_input_file (file_name, (&handle)))
+    return (strerror (errno));
+  if (!read_fasl_header ((&h), handle))
+    problem = "it is not a band (a file saved by disk-save)";
+  else if ((check_fasl_version (&h)) != FASL_FILE_FINE)
+    problem = "it is a band of another version of Scheme, or another machine";
+  else if ((check_fasl_cc_version ((&h),
+				   compiler_interface_version,
+				   compiler_processor_type))
+	   != FASL_FILE_FINE)
+    problem = "its compiled code is for another version of Scheme";
+  else if (!FASLHDR_BAND_P (&h))
+    problem = "it is a compiled file, not a band: load it with (load ...)";
+  else if (!band_fits_p (&h))
+    problem = "the heap is too small for it: give a larger --heap, or none";
+  close_fasl_input_file (handle);
+  return (problem);
+}
+
 static SCHEME_OBJECT
 read_band_file (const char * name)
 {
@@ -256,13 +296,7 @@ read_band_file (const char * name)
   transaction_record_action (tat_abort, terminate_band_load, state);
 
   init_fasl_file (file_name, true, (&handle));
-  if (!allocations_ok_p
-      ((FASLHDR_CONSTANT_SIZE (fh)),
-       ((REQUIRED_HEAP (fh))
-	+ (((FASLHDR_VERSION (fh)) >= FASL_VERSION_EPHEMERONS)
-	   ? (compute_extra_ephemeron_space (FASLHDR_EPHEMERON_COUNT (fh)))
-	   : 0)),
-       (FASLHDR_HEAP_RESERVED (fh))))
+  if (!band_fits_p (fh))
     signal_error_from_primitive (ERR_FASL_FILE_TOO_BIG);
 
   /* Now read the file into memory.  Past this point we can't abort

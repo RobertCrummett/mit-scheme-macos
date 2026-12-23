@@ -126,11 +126,42 @@
   (lambda (on?)
     (if on? (line-editor:install!) (begin (line-editor:uninstall!) #f))))
 
+;;; (help): how to find things, in a few lines.
+(define (help)
+  (let ((port (current-output-port))
+	(scmutils? (environment-bound? (nearest-repl/environment) 'source)))
+    (fresh-line port)
+    (for-each
+     (lambda (line)
+       (if line
+	   (begin
+	     (write-string line port)
+	     (newline port))))
+     (list
+      "To look around:"
+      "  (apropos \"integr\")    the names that contain \"integr\""
+      "  (pa procedure)        its parameters"
+      "  (pp procedure)        its definition; (pp object) shows any object"
+      (and scmutils?
+	   "  (source 'name)        where scmutils defines name, and how")
+      "  (pwd), (cd \"dir\")     the working folder; (load \"file.scm\") runs a file"
+      "  (exit)                leave, as Ctrl-D does"
+      (and editor-port-type
+	   "Keys: Tab completes a name, Shift-Tab shows a call's parameters,")
+      (and editor-port-type
+	   "Up and Down recall what was typed, Ctrl-R searches it, Ctrl-C interrupts.")
+      "The manual: https://www.gnu.org/software/mit-scheme/documentation/"))
+    (set! no-value? #t)
+    unspecific))
+
+(environment-define system-global-environment 'help help)
+
 ;;; (clear) clears the screen and prints nothing: no ";No return value."
 ;;; (or ";Unspecified return value") for it, and no blank line above the
 ;;; next prompt.
 (define base-clear #f)
 (define screen-cleared? #f)		;by (clear), in this evaluation
+(define no-value? #f)			;by (help): no ";Unspecified return value"
 (define prompt-at-top? #f)		;the next prompt goes on the top line
 
 ;;; The microcode's clear scrolls the screen's lines into the terminal's
@@ -723,6 +754,11 @@
 		(or (null? vals)
 		    (and (null? (cdr vals)) (undefined-value? (car vals)))))
 	   (set! prompt-at-top? #t))
+	  ((and no-value?
+		(eq? port the-console-port)
+		(or (null? vals)
+		    (and (null? (cdr vals)) (undefined-value? (car vals)))))
+	   unspecific)
 	  ((and (eq? port the-console-port) (style-code 'value))
 	   (dynamic-wind (lambda () (write-style port 'value))
 			 (lambda () (write-values vals s-expression repl))
@@ -870,6 +906,16 @@
 	      (write-string (names-text names) port)
 	      (write-string "?" port)
 	      (if (style-code 'hint) (write-style port #f)))))))
+
+(define (error-hint condition)		;for scripts: "did you mean for?"
+  (and (eq? (condition/type condition) condition-type:unbound-variable)
+       (let ((names (similar-names (access-condition condition 'location)
+				   (access-condition condition 'environment))))
+	 (and (pair? names)
+	      (string-append "did you mean " (names-text names) "?")))))
+
+(environment-assign! (->environment '(runtime command-line)) 'error-hint
+		     error-hint)
 
 (define (names-text names)		;"a", "a or b", "a, b or c"
   (cond ((null? (cdr names)) (car names))
@@ -1414,6 +1460,7 @@
        (if (not prompt-at-top?) (newline port))
        (set! prompt-at-top? #f)
        (set! screen-cleared? #f)
+       (set! no-value? #f)
        ;; Raw input, and no CR/LF folding: with it, the port holds each CR
        ;; back until the next key shows whether an LF follows.
        (with-input-port-terminal-mode port 'raw

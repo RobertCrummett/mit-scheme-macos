@@ -35,8 +35,11 @@ send("(f 12)\r"); expect(rb"#\| 144 \|#")
 # Errors are red, and leave the REPL at level 1.
 send("(car 5)\r"); expect(rb"\x1b\[0;1;31m;The object 5, passed as the first")
 expect(rb"1 \]=> ")
-# The history: up twice is (f 12).
-send("\x1b[A\x1b[A\r"); expect(rb"#\| 144 \|#")
+# A name a slip away, and (help).
+send("(lagrange-equation 1)\r"); expect(rb";Did you mean Lagrange-equations\?")
+send("(help)\r"); expect(rb"\(source 'name\)"); expect(rb"1 \]=> ")
+# The history: up four times is (f 12).
+send("\x1b[A\x1b[A\x1b[A\x1b[A\r"); expect(rb"#\| 144 \|#")
 # Unicode, and scmutils' printer.
 send("(string-length \"θ̇ λ\")\r"); expect(rb"#\| 4 \|#")
 send("((D (literal-function 'g)) 't)\r"); expect(rb"\(\(D g\) t\)")
