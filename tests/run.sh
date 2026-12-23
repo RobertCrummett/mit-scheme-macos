@@ -77,6 +77,32 @@ check mechanics 0 '(* 3 (expt y 2))' "$bin/mechanics" mechanics.scm
 check options-in-any-order 0 '42' "$bin/mit-scheme" --no-init-file --quiet \
   --eval '(begin (display 42) (exit 0))'
 check closed-pipe 0 '0' sh -c "\"$bin/mit-scheme\" forever.scm | head -1"
+check unknown-option 1 'mit-scheme: unknown option --no-init (mit-scheme --help lists them)' \
+  "$bin/mit-scheme" --no-init args.scm a
+# "-" is an argument of --args, not a script (which would be batch mode).
+cat > "$s/dash.scm" <<'S'
+(exit (if (and (not (nearest-cmdl/batch-mode?))
+	       (equal? (command-line-arguments) '("-" "x")))
+	  0
+	  1))
+S
+check args-dash 0 '' sh -c "\"$bin/mit-scheme\" --args - x --load dash.scm > /dev/null"
+# The program in a folder whose name is not ASCII finds its bands, its
+# files and its window program by its own name.
+moved="$work/dé-θ"
+mkdir "$moved"
+cp "$bin/mit-scheme" "$moved/"
+ln -s mit-scheme "$moved/mechanics"
+cat > "$s/moved.scm" <<'S'
+(define (shows-source? procedure)
+  (string-search-forward "(list-copy"
+			 (with-output-to-string (lambda () (pp procedure)))
+			 0))
+(write (list (if (shows-source? list-copy) 'source 'no-source)
+	     (graphics-type-name (graphics-type (make-graphics-device 'macos)))))
+S
+check moved-program 0 '(source macos)' "$moved/mit-scheme" moved.scm
+check moved-mechanics 0 '(* 3 (expt y 2))' "$moved/mechanics" mechanics.scm
 
 if [ "$all" = all ]; then
   echo "== MIT Scheme's tests (tests/check.scm)"

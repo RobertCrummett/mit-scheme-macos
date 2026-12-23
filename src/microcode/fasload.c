@@ -90,7 +90,7 @@ static gc_tuple_handler_t intern_tuple;
 static gc_vector_handler_t intern_vector;
 static gc_object_handler_t intern_cc_entry;
 
-static SCHEME_OBJECT read_band_file (SCHEME_OBJECT);
+static SCHEME_OBJECT read_band_file (const char *);
 static void terminate_band_load (void *);
 
 DEFINE_PRIMITIVE ("BINARY-FASLOAD", Prim_binary_fasload, 1, 1, "(NAMESTRING)\n\
@@ -199,11 +199,12 @@ NAMESTRING, which is typically a file created by DUMP-BAND.  The file\n\
 can, however, be any file which can be loaded with BINARY-FASLOAD.")
 {
   SCHEME_OBJECT result;
+  const char * name;
   PRIMITIVE_HEADER (1);
 
-  CHECK_ARG (1, STRING_P);
+  name = (STRING_ARG (1));
   canonicalize_primitive_context ();
-  result = (read_band_file (ARG_REF (1)));
+  result = (read_band_file (name));
 
   /* Reset implementation state parameters.  */
   INITIALIZE_INTERRUPTS (0);
@@ -238,7 +239,7 @@ can, however, be any file which can be loaded with BINARY-FASLOAD.")
 }
 
 static SCHEME_OBJECT
-read_band_file (SCHEME_OBJECT s)
+read_band_file (const char * name)
 {
   const char * file_name;
   struct load_band_termination_state * state;
@@ -247,8 +248,8 @@ read_band_file (SCHEME_OBJECT s)
   void * old_name;
 
   transaction_begin ();
-  file_name = (OS_malloc ((STRING_LENGTH (s)) + 1));
-  strcpy (((char *) file_name), (STRING_POINTER (s)));
+  file_name = (OS_malloc ((strlen (name)) + 1));
+  strcpy (((char *) file_name), name);
   state = (dstack_alloc (sizeof (struct load_band_termination_state)));
   (state->file_name) = file_name;
   (state->no_return_p) = false;

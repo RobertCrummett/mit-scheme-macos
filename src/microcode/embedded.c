@@ -242,7 +242,7 @@ static SCHEME_OBJECT names_list;
 static void
 count_name (const char * name)
 {
-  names_words += (2 + (STRING_LENGTH_TO_GC_LENGTH (strlen (name))) + 1);
+  names_words += (2 + (os_string_words (name)));
 }
 
 static void

@@ -135,6 +135,13 @@ unsigned long option_stack_size;
 #  define DEFAULT_STD_BAND "all.com"
 #endif
 
+static const char *
+program_basename (void)
+{
+  const char * slash = (strrchr (scheme_program_name, '/'));
+  return ((slash == 0) ? scheme_program_name : (slash + 1));
+}
+
 void
 print_help (void)
 {
@@ -391,14 +398,32 @@ option_argument (const char * option, bool argument_p, void * value_cell)
   obstack_grow ((&scratch_obstack), (&descriptor), (sizeof (descriptor)));
 }
 
-/* The runtime's options that take arguments, all those that follow
-   them up to the next option (runtime/command-line.scm).  */
-static bool
-runtime_option_with_arguments_p (const char * option)
+/* The runtime's options, as runtime/command-line.scm has them: those
+   before the 0 take as arguments all that follow, up to the next
+   option.  */
+static const char * runtime_options []
+  = { "load", "eval", "args", 0,
+      "no-init-file", "suspend-file", "no-suspend-file", "help", "version", 0 };
+
+/* 0 if OPTION is not one of the runtime's, else 1 or (with arguments) 2.  */
+static int
+runtime_option_kind (const char * option)
 {
-  return (((string_compare_ci (option, "load")) == 0)
-	  || ((string_compare_ci (option, "eval")) == 0)
-	  || ((string_compare_ci (option, "args")) == 0));
+  const char ** scan = runtime_options;
+  int kind = 2;
+  for (; (kind > 0); kind -= 1, scan += 1)
+    for (; ((*scan) != 0); scan += 1)
+      if ((strcmp (option, (*scan))) == 0)
+	return (kind);
+  return (0);
+}
+
+
+/* As option-keyword? in runtime/command-line.scm.  */
+static bool
+option_keyword_p (const char * argument)
+{
+  return (((argument[0]) == '-') && ((argument[1]) != '\0'));
 }
 
 /* The microcode's options are taken from anywhere before the script or
@@ -407,7 +432,8 @@ runtime_option_with_arguments_p (const char * option)
    --quiet" the --quiet reached the runtime, which only warned.)  The
    first argument that is not an option, nor an argument of one, names a
    script: the arguments after it are its own, and it runs in batch
-   mode.  */
+   mode.  An option that neither the microcode nor the runtime knows is
+   an error.  */
 static void
 parse_options (int argc, const char ** argv)
 {
@@ -440,16 +466,13 @@ parse_options (int argc, const char ** argv)
       const char * option = argument;
       if ((strcmp (argument, "--")) == 0)
 	break;
-      if ((strncmp ("--", option, 2)) == 0)
-	option += 2;
-      else if (((strncmp ("-", option, 1)) == 0) && ((option[1]) != '\0'))
-	option += 1;
-      else
+      if (!option_keyword_p (argument))
 	{
 	  option_script = argument;
 	  option_batch_mode = true;
 	  break;
 	}
+      option += (((option[1]) == '-') ? 2 : 1);
       scan_argv += 1;
       for (scan_desc = descriptors; (scan_desc < end_desc); scan_desc += 1)
 	if ((string_compare_ci (option, (scan_desc->option))) == 0)
@@ -465,8 +488,8 @@ parse_options (int argc, const char ** argv)
 		else
 		  {
 		    outf_fatal ("%s: option --%s requires an argument.\n",
-				scheme_program_name, option);
-		    termination_init_error ();
+				(program_basename ()), option);
+		    termination_usage_error ();
 		  }
 	      }
 	    else
@@ -482,9 +505,17 @@ parse_options (int argc, const char ** argv)
 	  || ((string_compare_ci (option, "version")) == 0)
 	  || ((string_compare_ci (option, "help")) == 0))
 	{
+	  int kind = (runtime_option_kind (option));
+	  if ((scan_desc == end_desc) && (kind == 0))
+	    {
+	      outf_fatal ("%s: unknown option %s (%s --help lists them)\n",
+			  (program_basename ()), argument,
+			  (program_basename ()));
+	      termination_usage_error ();
+	    }
 	  (unused[n_unused++]) = argument;
-	  if ((scan_desc == end_desc) && (runtime_option_with_arguments_p (option)))
-	    while ((scan_argv < end_argv) && (((*scan_argv)[0]) != '-'))
+	  if ((scan_desc == end_desc) && (kind == 2))
+	    while ((scan_argv < end_argv) && (!option_keyword_p (*scan_argv)))
 	      (unused[n_unused++]) = (*scan_argv++);
 	}
     }
@@ -558,8 +589,8 @@ standard_numeric_option (const char * option,
       if ((end == optval) || ((*end) != '\0'))
 	{
 	  outf_fatal ("%s: illegal argument for option --%s: %s\n",
-		      scheme_program_name, option, optval);
-	  termination_init_error ();
+		      (program_basename ()), option, optval);
+	  termination_usage_error ();
 	}
       return (n);
     }

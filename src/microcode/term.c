@@ -186,6 +186,14 @@ termination_normal (const int value)
   termination_suffix (TERM_HALT, value, false);
 }
 
+/* A mistake on the command line, already reported: no more to say.  */
+void
+termination_usage_error (void)
+{
+  outf_flush_fatal ();
+  EXIT_SCHEME (1);
+}
+
 void
 termination_init_error (void)
 {
@@ -323,11 +331,11 @@ delete_temp_files (void)
     {
       SCHEME_OBJECT entry = (PAIR_CAR (position));
       position = (PAIR_CDR (position));
-      if (STRING_P (entry))
+      if (os_string_p (entry))
 	{
 	  bind_interpreter_state (&new_state);
 	  if ((setjmp (interpreter_catch_env)) == 0)
-	    OS_file_remove (STRING_POINTER (entry));
+	    OS_file_remove (string_to_os (entry, OS_malloc));
 	  unbind_interpreter_state (&new_state);
 	}
     }

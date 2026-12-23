@@ -82,9 +82,9 @@ memory_to_string_no_gc (unsigned long n_bytes, const void * vp)
 /* Strings to and from the operating system, which has names in UTF-8.
    Scheme's strings have their characters in one, two or three bytes
    each, so those with only ASCII characters are the same in UTF-8 and
-   the others are converted here.  (Passed as they were, a name with "é"
-   reached the system as the Latin-1 byte E9, and wider strings were
-   refused.)  */
+   the others are converted here.  (Passed as they were, an accented
+   letter reached the system as its Latin-1 byte, and wider strings
+   were refused.)  */
 
 static unsigned long
 string_code_point (const uint8_t * p, unsigned int bytes_per_cp, unsigned long i)
@@ -162,16 +162,35 @@ utf8_encode (unsigned long c, uint8_t * p)
   return (p);
 }
 
+/* A string the system can take: as UTF-8, it must hold only Unicode
+   scalar values (no lone surrogates), as for string->utf8.  */
 bool
 os_string_p (SCHEME_OBJECT object)
 {
-  return ((LEGACY_STRING_P (object))
-	  || (BYTEVECTOR_P (object))
-	  || (UNICODE_STRING_P (object)));
+  if ((LEGACY_STRING_P (object)) || (BYTEVECTOR_P (object)))
+    return (true);
+  if (!UNICODE_STRING_P (object))
+    return (false);
+  {
+    unsigned long n = (UNICODE_STRING_CP_LENGTH (object));
+    unsigned int k = (UNICODE_STRING_BYTES_PER_CP (object));
+    uint8_t * p = (UNICODE_STRING_POINTER (object));
+    unsigned long i;
+    if (k == 1)
+      return (true);
+    for (i = 0; (i < n); i += 1)
+      {
+	unsigned long c = (string_code_point (p, k, i));
+	if (((c >= 0xD800) && (c < 0xE000)) || (c > 0x10FFFF))
+	  return (false);
+      }
+    return (true);
+  }
 }
 
-/* STRING as a C string in UTF-8: in place if it is ASCII, else in space
-   from ALLOCATE.  Legacy strings and bytevectors are passed as bytes.  */
+/* STRING, which satisfies os_string_p, as a C string in UTF-8: in place
+   if it is ASCII, else in space from ALLOCATE.  Legacy strings and
+   bytevectors are passed as bytes.  */
 char *
 string_to_os (SCHEME_OBJECT string, void * (*allocate) (size_t))
 {
@@ -225,9 +244,12 @@ os_string_arg (int arg)
 }
 
 /* A C string from the system as a Scheme string, from UTF-8.  Bytes
-   that are not UTF-8 are Latin-1 characters, as before.  */
-static SCHEME_OBJECT
-os_to_string (const char * cp, bool gc_p)
+   that are not UTF-8 are Latin-1 characters, as before.  Its shape: N
+   characters of K bytes each, or K = 0 for a legacy string of N_BYTES
+   bytes (ASCII, or not UTF-8).  */
+static void
+os_string_shape (const char * cp, size_t * n_bytes_r, unsigned long * n_r,
+		 unsigned int * k_r)
 {
   const uint8_t * s = ((const uint8_t *) cp);
   size_t n_bytes = ((cp == 0) ? 0 : (strlen (cp)));
@@ -248,13 +270,42 @@ os_to_string (const char * cp, bool gc_p)
       if (c > max)
 	max = c;
     }
-  if (max < 0x80)
+  (*n_bytes_r) = n_bytes;
+  (*n_r) = n;
+  (*k_r) = ((max < 0x80) ? 0 : (max < 0x100) ? 1 : (max < 0x10000) ? 2 : 3);
+}
+
+#define USTRING_DATA_BYTES(n, k) (((n) * (k)) + (((k) == 1) ? 1 : 0))
+
+/* The words that char_pointer_to_string_no_gc (CP) allocates.  */
+unsigned long
+os_string_words (const char * cp)
+{
+  size_t n_bytes;
+  unsigned long n;
+  unsigned int k;
+  os_string_shape (cp, (&n_bytes), (&n), (&k));
+  return ((k == 0)
+	  ? (1 + (STRING_LENGTH_TO_GC_LENGTH (n_bytes)))
+	  : (2 + (BYTES_TO_WORDS (USTRING_DATA_BYTES (n, k)))));
+}
+
+static SCHEME_OBJECT
+os_to_string (const char * cp, bool gc_p)
+{
+  const uint8_t * s = ((const uint8_t *) cp);
+  size_t n_bytes;
+  unsigned long n;
+  unsigned int k;
+  unsigned long c;
+  size_t i;
+  os_string_shape (cp, (&n_bytes), (&n), (&k));
+  if (k == 0)
     return (gc_p
 	    ? (memory_to_string (n_bytes, cp))
 	    : (memory_to_string_no_gc (n_bytes, cp)));
   {
-    unsigned int k = ((max < 0x100) ? 1 : (max < 0x10000) ? 2 : 3);
-    size_t data_bytes = ((n * k) + ((k == 1) ? 1 : 0));
+    size_t data_bytes = (USTRING_DATA_BYTES (n, k));
     SCHEME_OBJECT result
       = (allocate_non_marked_vector (TC_UNICODE_STRING,
 				     (1 + (BYTES_TO_WORDS (data_bytes))),

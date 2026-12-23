@@ -115,6 +115,10 @@
 				(lambda (port)
 				  (run-shell-command "ls λ.txt" 'output port)))
 			      0))
+;;; A lone surrogate has no UTF-8: refused, as by string->utf8.
+(check 'utf8-surrogate
+       (string? (error-report
+		 (lambda () (file-exists? (string #\a (integer->char #xD800)))))))
 
 ;;;; scmutils
 
