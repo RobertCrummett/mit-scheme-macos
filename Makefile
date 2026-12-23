@@ -52,29 +52,40 @@ CFLAGS := -O3 -flto -frounding-math -fno-builtin-floor -Wall -Wempty-body \
 LDFLAGS := -O3 -flto
 LIBS := -framework CoreFoundation -lncurses -lm
 
+# The C code is compiled with one line of output, not one per file: each
+# compile runs $(SAY_CC), which prints the line only if it can make the
+# folder $(CC_SAID) (mkdir fails if it is there), so only the first does;
+# make removes the folder when it starts.  Warnings still show, and
+# "make V=1" shows every command.
+CC_SAID := $(B)/obj/.cc-said
+$(shell rm -rf $(CC_SAID))
+SAY_CC = @mkdir $(CC_SAID) 2> /dev/null && echo "  cc      src/microcode, src/graphics" || true
+
 $(B)/obj/%.o: src/microcode/%.c src/microcode/*.h Makefile | $(B)/obj
-	@echo "  cc      $<"
+	$(SAY_CC)
 	$(Q)$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
 # The assembly that enters and leaves compiled code.
 $(B)/obj/cmpauxmd.o: src/microcode/cmpauxmd.m4 | $(B)/obj
-	@echo "  m4      $<"
+	$(SAY_CC)
 	$(Q){ echo 'define(__APPLE__,1)'; sed '/^#/D' $<; } | m4 > $(B)/obj/cmpauxmd.s
 	$(Q)$(CC) -c -o $@ $(B)/obj/cmpauxmd.s
 
 # The table of primitives, found in the sources by findprim.
 $(B)/obj/usrdef.c: $(MICROCODE_SOURCES) $(B)/obj/findprim
-	@echo "  findprim"
+	$(SAY_CC)
 	$(Q)cd src/microcode && "$(abspath $(B)/obj/findprim)" $(MICROCODE:%=%.c) \
 	  cmpauxmd.m4 > "$(abspath $@)" 2> /dev/null
 $(B)/obj/usrdef.o: $(B)/obj/usrdef.c src/microcode/*.h Makefile
+	$(SAY_CC)
 	$(Q)$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 $(B)/obj/findprim: src/microcode/findprim.c src/microcode/config.h | $(B)/obj
+	$(SAY_CC)
 	$(Q)$(CC) $(CPPFLAGS) -O2 -o $@ $<
 
 # The graphics windows' program, part of the same executable.
 $(B)/obj/window.o: src/graphics/window.m | $(B)/obj
-	@echo "  cc      $<"
+	$(SAY_CC)
 	$(Q)$(CC) -O2 -Wall -fobjc-arc -c -o $@ $<
 OBJECTS := $(MICROCODE_OBJECTS) $(B)/obj/window.o
 FRAMEWORKS := -framework Cocoa -framework CoreText -framework ImageIO \
