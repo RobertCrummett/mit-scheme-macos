@@ -72,6 +72,7 @@ extern const char * executable_directory (void);
 extern const char * search_for_library_file (const char *);
 
 extern const char * search_path_for_file
-  (const char * option, const char * filename, bool default_p, bool fail_p);
+  (const char * option, const char * variable, const char * filename,
+   bool default_p, bool fail_p);
 
 #endif /* SCM_OPTION_H */

@@ -127,6 +127,13 @@ check bad-band 1 "mit-scheme: can't load the band bad.com: it is not a band (a f
   "$bin/mit-scheme" --band bad.com
 check small-heap 1 "mit-scheme: can't load the band built in: the heap is too small for it: give a larger --heap, or none" \
   "$bin/mit-scheme" --heap 1
+lib=$(cd "$bin" && pwd -P)
+check heap-variable 1 'mit-scheme: MITSCHEME_HEAP_SIZE=abc is not a number of blocks; unset it, or make it a whole number' \
+  env MITSCHEME_HEAP_SIZE=abc "$bin/mit-scheme" exit.scm
+check band-variable 1 "mit-scheme: can't find nosuch.com (MITSCHEME_BAND) in $lib; unset MITSCHEME_BAND to use the band built in" \
+  env MITSCHEME_BAND=nosuch.com "$bin/mit-scheme" exit.scm
+check band-variable-path 1 "mit-scheme: can't read /nonexistent/x.com (MITSCHEME_BAND): No such file or directory" \
+  env MITSCHEME_BAND=/nonexistent/x.com "$bin/mit-scheme" exit.scm
 check no-script 1 "mit-scheme: can't run nosuch.scm: No such file or directory" \
   "$bin/mit-scheme" nosuch.scm
 check folder-script 1 "mit-scheme: can't run .: it is a folder" "$bin/mit-scheme" .

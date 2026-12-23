@@ -686,10 +686,10 @@ standard_numeric_option (const char * option,
 	  unsigned long n = (strtoul (t, (&end), 0));;
 	  if ((end == t) || ((*end) != '\0'))
 	    {
-	      outf_fatal
-		("%s: illegal value for environment variable %s: %s\n",
-		 scheme_program_name, variable, t);
-	      termination_init_error ();
+	      outf_fatal ("%s: %s=%s is not a number of blocks;"
+			  " unset it, or make it a whole number\n",
+			  (program_basename ()), variable, t);
+	      termination_usage_error ();
 	    }
 	  return (n);
 	}
@@ -857,8 +857,11 @@ search_for_library_file (const char * filename)
     }
 }
 
+/* VARIABLE, if not 0, is the environment variable that gave FILENAME,
+   for the message if it is not found.  */
 const char *
 search_path_for_file (const char * option,
+		      const char * variable,
 		      const char * filename,
 		      bool default_p,
 		      bool fail_p)
@@ -873,7 +876,9 @@ search_path_for_file (const char * option,
       const char ** scan_path = option_library_path;
       const char * separator = (default_p ? "" : " or ");
       outf_fatal ("%s: can't find %s", (program_basename ()), filename);
-      if (option != 0)
+      if (variable != 0)
+	outf_fatal (" (%s)", variable);
+      else if (option != 0)
 	outf_fatal (" (--%s)", option);
       outf_fatal (" in ");
       if (!default_p)
@@ -887,7 +892,12 @@ search_path_for_file (const char * option,
 	  separator = " or ";
 	}
       if ((option != 0) && ((strcmp (option, "band")) == 0))
-	outf_fatal ("; leave out --band to use the band built in");
+	{
+	  if (variable != 0)
+	    outf_fatal ("; unset %s to use the band built in", variable);
+	  else
+	    outf_fatal ("; leave out --band to use the band built in");
+	}
       outf_fatal ("\n");
       termination_usage_error ();
       /*NOTREACHED*/
@@ -917,14 +927,22 @@ standard_filename_option (const char * option,
 	    }
 	  return (string_copy (optval));
 	}
-      return (search_path_for_file (option, optval, false, fail_p));
+      return (search_path_for_file (option, 0, optval, false, fail_p));
     }
   {
     const char * filename = (getenv (variable));
+    const char * from = ((filename != 0) ? variable : 0);
     if (filename == 0)
       filename = defval;
     if (FILE_ABSOLUTE (filename))
       {
+	if ((! (FILE_READABLE (filename))) && fail_p && (from != 0))
+	  {
+	    outf_fatal ("%s: can't read %s (%s): %s\n",
+			(program_basename ()), filename, from,
+			(strerror (errno)));
+	    termination_usage_error ();
+	  }
 	if ((! (FILE_READABLE (filename))) && fail_p)
 	  {
 	    outf_fatal ("%s: can't read default file %s for option --%s.\n",
@@ -934,7 +952,7 @@ standard_filename_option (const char * option,
 	return (string_copy (filename));
       }
     else
-      return (search_path_for_file (option, filename, true, fail_p));
+      return (search_path_for_file (option, from, filename, true, fail_p));
   }
 }
 

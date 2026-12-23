@@ -101,6 +101,17 @@ check prefix-tilde 0 "install $work/home/x/bin/mit-scheme" \
 [ -x "$work/home/x/bin/mit-scheme" ] && [ ! -e "$root/~" ] \
   || { status=1; echo "FAIL  prefix-tilde: not in $work/home/x/bin"; }
 
+# uninstall takes away what install put, and nothing else.
+check uninstall 0 "remove  $work/root/bin/mit-scheme, mechanics" \
+  env MAKELEVEL=1 "$make" uninstall PREFIX="$work/root"
+[ -e "$work/root/bin/mit-scheme" ] || [ -L "$work/root/bin/mechanics" ] \
+  && { status=1; echo "FAIL  uninstall: $work/root/bin is not empty"; }
+mkdir -p "$work/other/bin" && cp /bin/echo "$work/other/bin/mit-scheme"
+check uninstall-other 0 "left $work/other/bin/mit-scheme, which is not this port's" \
+  env MAKELEVEL=1 "$make" uninstall PREFIX="$work/other"
+check uninstall-as-root 0 "remove  $work/other/bin/mit-scheme" \
+  "$make" ROOT=0 uninstall PREFIX="$work/other"
+
 check configure 0 'Nothing to configure: run make' ./configure
 check configure-prefix 1 'run make, then make install PREFIX=/opt/x' \
   ./configure --prefix=/opt/x

@@ -6,6 +6,7 @@
 #   make check-build  that wrong ways to build stop with a clear line
 #   make bench     timings of some scmutils work
 #   make install   copy the programs to $(PREFIX)/bin
+#   make uninstall remove them from there
 #   make dist      a tarball of them, for others
 #   make clean     delete build/, except the stage 0 download
 #
@@ -35,7 +36,7 @@ Q := $(if $(V),,@)
 # full disk, say), so that the next make makes it again.
 .DELETE_ON_ERROR:
 
-.PHONY: all check test check-build bench install dist clean
+.PHONY: all check test check-build bench install uninstall dist clean
 all: $(B)/mit-scheme $(B)/mechanics
 
 ##### What the build needs, checked first
@@ -51,7 +52,8 @@ ifneq ($(shell sysctl -n hw.optional.arm64 2> /dev/null),1)
 $(error this port needs a Mac with Apple silicon (M1 or later), not an Intel Mac)
 endif
 
-# As root, make only installs what make built (sudo make install): files
+# As root, make only installs what make built (sudo make install), or
+# uninstalls it: files
 # of root's in build/ would stop the next make.  Otherwise build/ must be
 # writable, and there is one make at a time in a folder, as two would
 # make the same files at once: $(B)/.make-pid is the number of the one
@@ -59,7 +61,7 @@ endif
 ROOT := $(filter 0,$(shell id -u))
 ifeq ($(MAKELEVEL),0)
 ifneq ($(ROOT),)
-ifneq ($(MAKECMDGOALS),install)
+ifneq ($(filter-out install uninstall,$(or $(MAKECMDGOALS),all)),)
 $(error do not build as root: run make as yourself, then sudo make install)
 endif
 else
@@ -359,6 +361,17 @@ install: $(if $(ROOT),,all)
 	  exit 1; }
 	$(Q)cp $(B)/mit-scheme "$(PREFIX)/bin/mit-scheme"
 	$(Q)ln -sf mit-scheme "$(PREFIX)/bin/mechanics"
+
+# What install put there, and only that: this port's mit-scheme (the
+# program with the files built in, in __scheme_files) and the link
+# mechanics to it.
+uninstall:
+	@echo "  remove  $(PREFIX)/bin/mit-scheme, mechanics"
+	$(Q)cd "$(PREFIX)/bin" 2> /dev/null || exit 0; \
+	test -w . || { echo "cannot write in $(PREFIX)/bin: sudo make uninstall" >&2; exit 1; }; \
+	if [ "`readlink mechanics`" = mit-scheme ]; then rm -f mechanics; fi; \
+	if otool -l mit-scheme 2> /dev/null | grep -q __scheme_files; then rm -f mit-scheme; \
+	elif [ -e mit-scheme ]; then echo "left $(PREFIX)/bin/mit-scheme, which is not this port's"; fi
 
 DIST := mit-scheme-12.1-macos-arm64
 dist: all
