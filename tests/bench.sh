@@ -1,10 +1,11 @@
 #!/bin/sh
 # "make bench": how long mit-scheme and mechanics take to start, and some
 # book-style scmutils work (tests/bench.scm), with a plot drawn without
-# showing its window.  Each is timed 3 times.
+# showing its window.  Each is timed 3 times.  With a folder, times the
+# programs in it instead of build's.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-bin=$root/build
+bin=$(cd "${1:-$root/build}" && pwd)
 work=$root/build/bench
 rm -rf "$work"
 mkdir -p "$work"
