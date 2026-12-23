@@ -171,6 +171,20 @@
 (x-graphics/discard-events window)
 (graphics-operation window 'press 10 -1.5 1)
 (check 'discard-events (pressed? 10 -1.5 1))
+;;; Colours are saved as given: the first pixel of a picture cleared to
+;;; COLOUR, read from a BMP file, as (red green blue).
+(define (saved-colour colour)
+  (let ((device (make-graphics-device 'macos)))
+    (graphics-operation device 'set-background-color colour)
+    (graphics-clear device)
+    (graphics-operation device 'save-image "check-colour.bmp")
+    (graphics-close device)
+    (let* ((bytes (call-with-port (open-binary-input-file "check-colour.bmp")
+		    (lambda (port) (read-bytevector 1000 port))))
+	   (offset (+ (bytevector-u8-ref bytes 10)
+		      (* 256 (bytevector-u8-ref bytes 11)))))
+      (map (lambda (i) (bytevector-u8-ref bytes (+ offset i))) '(2 1 0)))))
+(check 'colours (equal? (saved-colour "#FF8040") '(255 128 64)))
 (graphics-close window)
 (check 'closed-window
        (string? (error-report (lambda () (graphics-draw-line window 0 0 1 1)))))

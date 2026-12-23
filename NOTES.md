@@ -128,7 +128,8 @@ AppKit wants the main thread, so plots are drawn by a second process of
 the same program; `src/graphics/device.scm` (the `macos` graphics
 device, modelled on Win32's) sends it one command a line through a
 pipe, as the first comment of `window.m` describes. Each window draws
-into a bitmap at the screen's scale; it is a panel that does not take
+into a bitmap at the screen's scale, in sRGB (so colours are saved as
+given: a test checks it); it is a panel that does not take
 the keyboard; closing it hides it. With `MITSCHEME_GRAPHICS_HIDDEN` set
 no window is shown but drawing and saving work, and the `press`
 operation fakes the mouse: the tests use both. scmutils picks how to

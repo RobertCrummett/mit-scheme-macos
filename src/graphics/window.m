@@ -69,10 +69,11 @@ reply (const char * format, ...)
   fflush (stdout);
 }
 
+/* In sRGB, as the bitmap is, so that #FF0000 is saved as #FF0000.  */
 static CGColorRef
 rgb_color (long rgb)
 {
-  return (CGColorCreateGenericRGB ((((rgb >> 16) & 0xFF) / 255.0),
+  return (CGColorCreateSRGB ((((rgb >> 16) & 0xFF) / 255.0),
 				   (((rgb >> 8) & 0xFF) / 255.0),
 				   ((rgb & 0xFF) / 255.0),
 				   1.0));
