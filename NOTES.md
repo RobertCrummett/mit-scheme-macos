@@ -187,6 +187,23 @@ operation fakes the mouse: the tests use both. scmutils picks how to
 make a window by the graphics type's name (`display/open.scm`, which
 this port changes to know `macos`).
 
+## The REPL
+
+`src/repl/line-edit.scm` is the line editor, loaded into the bands by
+`src/repl/install.scm`; it is on only when the console's input and
+output are both a terminal.
+
+**Mathematics in Unicode.** scmutils' `display/exdisplay.scm` has a
+second table of unparsers (Greek letters, raised and lowered digits, a
+combining dot over a one-letter name, box-drawing brackets and bars),
+used when the console is a terminal (`scmutils/unicode-display?` is
+`auto`), or always with `#t`; `(unicode-math #f)` in the settings sets
+it to `#f`. A combining mark takes no column, so widths are counted
+with `scmutils/display-columns`. In Terminal.app's font (SF Mono
+Terminal) the subscript digits, ϵ ϑ ϖ ϱ ϕ, ∇ and ⅓ ⅔ ⅛ ⅜ ⅝ ⅞ are not
+in the font: Core Text draws them from Menlo, and ℏ from Hiragino Sans,
+each in one cell, so the columns still line up.
+
 ## Tests
 
 `make check` (seconds): `tests/macos.scm` (compiled code in both views,

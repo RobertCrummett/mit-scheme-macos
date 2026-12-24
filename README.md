@@ -70,6 +70,13 @@ In mechanics:
 (source 'Lagrange-equations)    ; how scmutils defines it
 ```
 
+`show-expression` draws with Greek letters, raised and lowered digits,
+dots over letters and drawn fraction bars (1/2 is one character where
+nothing beside it is tall): name things `'phi`, `'Omega`, `'x_1`,
+`'thetadot`, `'thetadotdot`, `'xprime`. An up is in round brackets and
+a down in square ones. Written to a file or a pipe it is plain ASCII,
+unless `(set! scmutils/unicode-display? #t)`.
+
 Graphics windows keep their pictures when covered, and do not take the
 keyboard from the terminal; closing one hides it, and the next
 `(graphics-clear win)` shows it again. The mouse works as with X: in
@@ -103,7 +110,8 @@ mean" of the names a slip away.
 After an error the same prompt comes back, as in Python; for MIT
 Scheme's own `2 error>` levels and debugger, put `(error-levels #t)` in
 `~/.mit-scheme/repl-settings.scm`, which also takes `(colors #f)`,
-`(float-digits 6)`, `(math-display #t)` and styles, as
+`(float-digits 6)`, `(math-display #t)` (values laid out as
+mathematics), `(unicode-math #f)` (mathematics in ASCII) and styles, as
 `(style 'note '(dim))`. `note` is the grey of the REPL's own words
 (the banner, `;Value:`, `;No return value.`, `;Loading`, `;Did you
 mean`, the farewell at exit), apart from values and what programs write; `time` (`;Took 3.2 s`) and `restarts`

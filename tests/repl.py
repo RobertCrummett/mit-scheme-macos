@@ -1,6 +1,6 @@
 # The REPL in a pseudo-terminal, for tests/run.sh: the line editor,
-# colours, the history, Unicode, scmutils' printer, and a file name
-# that is not ASCII.  Run in a scratch folder as
+# colours, the history, Unicode, scmutils' printer and its mathematics,
+# and a file name that is not ASCII.  Run in a scratch folder as
 #   python3 tests/repl.py build/mechanics
 import os, pty, re, select, sys, time
 
@@ -191,6 +191,20 @@ without("one ;Took", rb";Took", before)
 finish()
 if b"using the default settings" in everything:
     sys.exit("old-settings.scm was not taken: %r" % everything[-300:])
+# Mathematics on a terminal is drawn in Unicode, by show-expression and
+# with (math-display #t) for values; the dot over phi takes no column.
+with open("math-settings.scm", "w") as f:
+    f.write("(math-display #t)\n")
+start(sys.argv[1], MITSCHEME_REPL_SETTINGS=os.path.abspath("math-settings.scm"))
+send("(show-expression '(up (/ phidot 2) (* -1 (Omega x_1))))\r")
+expect(re.escape("\r\n╭  ½ φ\u0307   ╮\r\n╰ −Ω(x₁) ╯\r\n".encode()))
+send("(* 'omega_0 (expt 'xdot 2))\r")
+expect(re.escape("#|\r\nω₀ ẋ²\r\n|#".encode()))
+send("(set! scmutils/unicode-display? #f)\r"); expect(rb"#\| auto \|#")
+send("(2d-show-expression '(* omega (/ 1 b)))\r")
+expect(rb"\r\n      1\r\nomega -\r\n      b\r\n")
+finish()
+
 # NO_COLOR: no grey, in the banner either.
 start(mit_scheme, NO_COLOR="1")
 expect(rb"^MIT/GNU Scheme running under ", raw=True)

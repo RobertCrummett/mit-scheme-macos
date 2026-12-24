@@ -60,3 +60,7 @@ output: `build/test`.
   "my dé θ".
 - Band code that is loaded, not compiled into the runtime, must call
   primitives with `make-primitive-procedure`, not `ucode-primitive`.
+- **Unicode mathematics** (`scmutils/display/exdisplay.scm`) is drawn on
+  a terminal; files and pipes get upstream's ASCII. That file is
+  compiled with the reader folding case, so names with capitals are
+  written as strings.

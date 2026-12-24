@@ -155,6 +155,32 @@
 (check 'definite-integral
        (< (abs (- (definite-integral (lambda (x) (* x x)) 0. 1.) 1/3)) 1e-10))
 
+;;; Mathematics in Unicode, and in ASCII when not on a terminal (as here).
+(define (picture expression)
+  (call-with-output-string
+    (lambda (port)
+      (parameterize ((current-output-port port))
+	(2d-show-expression expression)))))
+(check 'ascii-display
+       (string=? (picture '(* (/ 1 2) (expt phidot 2)))
+		 "\n\n1          2\n- (dot phi) \n2           \n\n"))
+(fluid-let ((scmutils/unicode-display? #t))
+  (check 'unicode-display
+	 (string=? (picture '(+ (* (/ 1 2) m (expt phidot 2))
+				(* -1 (Omega x_1))))
+		   "\n\n½ m φ\x307;² − Ω(x₁)\n\n"))
+  (check 'unicode-fractions
+	 (and (string=? (picture '(+ (* 3/16 x) (/ -2 3) (expt y 1/2)))
+			"\n\n              ½\n³/₁₆ x − ⅔ + y \n\n")
+	      ;; With a bar beside one, and by element in a tuple
+	      (string=? (picture '(+ (* 1/2 x) (/ a b)))
+			"\n\n1     a\n─ x + ─\n2     b\n\n")
+	      (string=? (picture '(up (* 1/2 x) (/ a b)))
+			"\n\n╭ ½ x ╮\n│     │\n│  a  │\n│  ─  │\n╰  b  ╯\n\n")))
+  (check 'unicode-tuples
+	 (string=? (picture '(up (sqrt (+ x y)) (down ((partial 0) L) (* -1 a))))
+		   "\n\n╭ √(x + y) ╮\n│          │\n│ ┌ ∂₀L ┐  │\n╰ └ −a  ┘  ╯\n\n")))
+
 ;;;; Graphics
 
 (define window (frame 0 10 -1.5 1.5))

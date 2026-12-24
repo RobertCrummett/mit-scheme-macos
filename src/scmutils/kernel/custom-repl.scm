@@ -11,7 +11,7 @@ This file is part of MIT scmutils.
 Changed for MIT/GNU Scheme on macOS (mit-scheme-macos): the Edwin
 procedures are looked up when used, so that Edwin need not be loaded,
 and a value can be shown laid out as mathematics
-(scmutils/math-display?).
+(scmutils/math-display?), its width measured in columns.
 
 MIT scmutils is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -100,7 +100,7 @@ USA.
                (maybe-message ""))
         (for-each doit objects))))
 
-;;; Windows port: when scmutils/math-display? is true (the line editor
+;;; macOS port: when scmutils/math-display? is true (the line editor
 ;;; sets it from (math-display #t) in repl-settings.scm), a simplified
 ;;; value is shown by show-expression's 2-D printer, if that fits the
 ;;; terminal's width; otherwise, as before, by pp.
@@ -111,7 +111,8 @@ USA.
   (let ((lines (and scmutils/math-display? (scmutils/2d-lines val))))
     (if (and lines
 	     (let ((width (output-port/x-size port)))
-	       (every (lambda (line) (< (string-length line) width)) lines)))
+	       (every (lambda (line) (< (scmutils/display-columns line) width))
+		      lines)))
 	(for-each (lambda (line) (write-string line port) (newline port))
 		  lines)
 	(pp val port))))
