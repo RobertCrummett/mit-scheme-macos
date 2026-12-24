@@ -385,9 +385,12 @@ finish()
 # procedure), and so is a procedure's name where the text binds or
 # defines it as something else; quoted lists are quoted throughout.
 def drawn(before):
-    # The input as last drawn in BEFORE, with its styles marked so.
-    last = before[before.rindex(b"\x1b[?25l"):]
+    # The input as last drawn in BEFORE, with its styles marked so: the
+    # row with the prompt, in the last drawing that wrote it (one that
+    # only moves the cursor writes no row).
+    last = [d for d in before.split(b"\x1b[?25l")[1:] if re.search(rb"(?:\]=>|error>) ", d)][-1]
     text = re.split(rb"(?:\]=>|error>) ", last, maxsplit=1)[1].split(b"\r")[0]
+    text = text.replace(b"\x1b[K", b"")      # a row written again ends so
     # Each mark where the colours of the characters change, as on a screen.
     out, sgr, shown = "", "", ""
     for piece in re.split(rb"(\x1b\[[0-9;]*m)", text):
@@ -494,6 +497,29 @@ renders = everything[mark:].count(b"\x1b[?25l")
 if renders > 2:
     sys.exit("keys typed ahead were drawn %d times" % renders)
 send("\r"); expect(rb";Value"); prompt()
+finish()
+
+# An input taller than the window: a key writes only the rows that
+# changed, and the rows that have scrolled off are left alone, not drawn
+# again under the window into the scrollback at every key.  After Enter
+# each row is there once, in order.
+ROWS = 40
+start(mit_scheme)
+ROWS = 60
+prompt()
+send("(list 'first-row" + "".join("\r'row-%d" % i for i in range(2, 81))); idle(2)
+mark = len(everything)
+for key in " 'last\r'extra" + "\x7f" * 7:      # a row added, and taken away
+    send(key); idle(0.1)
+widest = max(len(d) for d in everything[mark:].split(b"\x1b[?25l"))
+send(")\r"); expect(rb";Value"); prompt()
+text = re.sub(r"\{[0-9;]*\}", "", terminal.text())
+rows = [int(n) for n in re.findall(r"'row-(\d+)", text)]
+if (text.count("(list 'first-row") != 1 or rows != list(range(2, 81))
+        or "'row-80 'last\n" not in text or "'extra" in text):
+    sys.exit("a long input in a short window, after Enter:\n" + text[-1500:])
+if widest > 600:
+    sys.exit("a key in a long input wrote %d bytes" % widest)
 finish()
 
 # Settings changed at the prompt, for the session: a style, the styles

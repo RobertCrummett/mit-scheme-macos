@@ -230,6 +230,21 @@ Restricting the analysis to the top-level form around the cursor would
 not help: such an input is one form. The rare long pause (300 ms in the
 122-line form) is a garbage collection.
 
+Only the rows that changed are written (`write-rows!`, as the Windows
+port does): a key at the end of a long input writes one row, some 180
+bytes, not the whole input (6 kB at 62 lines, 12 kB at 122). And the
+rows that have scrolled off the top of the window are left alone. Drawn
+again from the input's first row at every key, they went into the
+scrollback once more each time: 80 lines typed in a 40-row window, then
+20 keys, left 180 copies of the first row and 4090 rows of scrollback
+(in `tests/repl.py`'s terminal, and in WezTerm, whose `cli get-text`
+shows its scrollback). Now there is one. With 40 keys at a key every
+100 ms in a 40-row window, the median from a key to the screen went from
+23 ms (25 ms) to 8 ms (13 ms) at 62 (122) lines; in a window of 130
+rows, which both fit, from 23 ms (24 ms) to 8 ms (15 ms). A cursor
+moved above the window's top row cannot be shown there: then the input
+is drawn whole, from its first row, as before.
+
 **The debugger** writes through `write-styled` and
 `call-with-styled-output` (`runtime/usrint.scm`), the Windows port's
 changes to `debug.scm`, `dbgcmd.scm` and `dbgutl.scm`: code (the
