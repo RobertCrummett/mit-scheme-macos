@@ -315,8 +315,9 @@ $(BANDS)/mechanics.com: $(B)/scmutils/.compiled src/bands/mechanics.scm
 ##### The program
 
 # The files built into it (microcode/embedded.c): the bands first, then
-# the debugging information of the system's compiled code, and
-# scmutils' sources for (source 'name).
+# the debugging information of the system's compiled code, and the
+# runtime's and scmutils' sources, for (source 'name) and the editors'
+# servers (src/repl/ide.scm).
 $(B)/files.tar: $(BANDS)/all.com $(BANDS)/mechanics.com
 	@echo "  tar     $@"
 	$(Q)rm -f $@
@@ -324,8 +325,8 @@ $(B)/files.tar: $(BANDS)/all.com $(BANDS)/mechanics.com
 	tar -cf $@ --format ustar -C $(BANDS) all.com mechanics.com && \
 	(cd $(S) && find runtime sf compiler cref sos -name '*.bci' | sort) \
 	  | tar -rf $@ --format ustar -C $(S) -T - && \
-	(cd src && find scmutils -name '*.scm' | sort) \
-	  | tar -rf $@ --format ustar -C src -T -
+	(cd src && { find runtime -maxdepth 1 -name '*.scm'; find scmutils -name '*.scm'; } \
+	  | sort) | tar -rf $@ --format ustar -C src -T -
 
 $(B)/mit-scheme: $(OBJECTS) $(B)/files.tar
 	@echo "  link    $@"

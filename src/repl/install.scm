@@ -11,6 +11,8 @@
 ;;; TERM=dumb or Emacs's comint), and not with --emacs, --batch-mode or
 ;;; MITSCHEME_PLAIN_REPL=1.  (line-editor #f) turns it off for the
 ;;; session, (line-editor #t) on again.
+;;; Then ide.scm, the core of the editors' servers, with ide-system.scm,
+;;; in an environment of its own; its procedures are added globally.
 
 (let ((env (extend-top-level-environment
 	    (->environment '(runtime emacs-interface)))))
@@ -33,3 +35,14 @@
 	    (with-exception-handler
 		(lambda (condition) condition (k #f))
 	      restart!)))))))
+
+(let ((env (extend-top-level-environment system-global-environment)))
+  (parameterize ((param:suppress-loading-message? #t))
+    (let ((directory (directory-pathname (current-load-pathname))))
+      (load (merge-pathnames "ide-system" directory) env)
+      (load (merge-pathnames "ide" directory) env)))
+  (for-each (lambda (name)
+	      (environment-define system-global-environment name
+				  (environment-lookup env name)))
+	    (environment-lookup env 'ide-exports))
+  ((environment-lookup env 'initialize-ide!)))

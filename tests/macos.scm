@@ -297,4 +297,24 @@
 (check 'closed-window
        (string? (error-report (lambda () (graphics-draw-line window 0 0 1 1)))))
 
+;;; The editors' servers (src/repl/ide.scm) find definitions in the
+;;; runtime's and scmutils' sources built into the program, in read-only
+;;; copies written to ~/Library/Caches/MIT-Scheme/sources (tests/run.sh
+;;; gives this a HOME of its own).
+(define (defined-at? name file)
+  (let ((found (ide-definitions name)))
+    (and (pair? found)
+	 (let ((file* (car (car found)))
+	       (line (cadr (car found))))
+	   (and (string-suffix? (string-append "/Library/Caches/MIT-Scheme/sources/" file)
+				file*)
+		(= 0 (fix:and (file-modes file*) #o222))
+		(let ((text (list-ref (burst-string (ide-source-text file*) #\newline #f)
+				      line)))
+		  (and (string-prefix? "(define (" text)
+		       (string-search-forward (symbol->string name) text 0))))))))
+(check 'ide-runtime-source (defined-at? 'list-copy "runtime/list.scm"))
+(check 'ide-scmutils-source
+       (defined-at? 'Lagrange-equations "scmutils/mechanics/Lagrangian.scm"))
+
 (exit failures)

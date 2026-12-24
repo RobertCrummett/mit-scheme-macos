@@ -21,7 +21,7 @@ status=0
 
 echo "== this port's checks (tests/macos.scm)"
 mkdir "$work/port"
-if (cd "$work/port" && "$bin/mechanics" --no-init-file \
+if (cd "$work/port" && HOME="$work/port" "$bin/mechanics" --no-init-file \
       --load "$root/tests/macos.scm" < /dev/null) > "$work/port.log" 2>&1
 then
   echo "$(grep -c '^ok ' "$work/port.log") passed"
