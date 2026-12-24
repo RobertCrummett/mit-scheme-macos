@@ -182,6 +182,20 @@ goes to standard error with the file and line, as
 The options of MIT Scheme still work: `--load`, `--eval`, `--quiet`,
 `--heap BLOCKS`, `--band`, `--library`; `mit-scheme --help` lists them.
 
+### Editors
+
+Emacs with SLIME: `(start-swank)` at the REPL listens on port 4005 of
+this Mac only (127.0.0.1), for `M-x slime-connect`. SLIME asks once
+whether to go on, as the protocol versions differ: answer y, or set
+`slime-protocol-version` to `'ignore`. The REPL, `C-x C-e`, `C-c C-k`,
+completion, parameter hints, the debugger (backtrace, a frame's
+variables, evaluation in a frame, restarts, `C-c C-c` to interrupt) and
+the inspector work, with scmutils in mechanics. `M-x run-scheme` with
+xscheme.el (`mit-scheme --emacs`), Geiser (geiser-mit), cmuscheme and
+`M-x shell` (the line editor stays off under Emacs), and Neovim's
+Conjure work too; vim-slime sends to Scheme in a terminal.
+`tests/editors.py` checks what each gets.
+
 ## What is in this repository
 
     Makefile       the build
