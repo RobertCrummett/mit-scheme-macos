@@ -74,6 +74,17 @@ else
   tail -20 "$work/conjure.log"
 fi
 
+echo "== editors: what Emacs's Geiser gets (tests/geiser.py)"
+mkdir "$work/geiser"
+if python3 -I "$root/tests/geiser.py" "$work/geiser" "$bin/mit-scheme" "$bin/mechanics" \
+     > "$work/geiser.log" 2>&1
+then
+  tail -1 "$work/geiser.log"
+else
+  status=1
+  tail -20 "$work/geiser.log"
+fi
+
 echo "== scripts"
 s=$work/scripts
 mkdir "$s"
