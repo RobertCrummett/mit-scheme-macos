@@ -209,6 +209,11 @@ screen redrawn, over the whole definition typed at 20 ms a key, the mean
 is 6.6 ms, the median 6.0 ms and 95% are under 12.5 ms; on its last line,
 14 ms (5 ms without the colours of names).
 
+**Settings at the prompt.** `(line-editor NAME ARGUMENT ...)` calls the
+settings file's procedure NAME on a copy of the settings last applied,
+and applies the copy, at once; when the file changes, its settings
+replace them all again.
+
 **Mathematics in Unicode.** scmutils' `display/exdisplay.scm` has a
 second table of unparsers (Greek letters, raised and lowered digits, a
 combining dot over a one-letter name, box-drawing brackets and bars),

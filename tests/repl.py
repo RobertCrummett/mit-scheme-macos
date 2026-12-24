@@ -218,12 +218,15 @@ def drawn(before):
     text = re.sub(rb"\x1b\[0;([0-9;]+)m", rb"{\1}", text).replace(b"\x1b[0m", b"{}")
     return text.decode()[2:] if text.startswith(b"{}") else text.decode()
 
-def colours(text, pattern, after):
+def colours(text, pattern, after=rb"\]=> "):
+    # Enter TEXT; it was drawn as PATTERN; wait for AFTER (the next prompt).
     send(text + "\r")
-    got = drawn(expect(rb"\x1b\[\?25h\r\r\n", raw=True))
+    before = expect(rb"\x1b\[\?25h\r\r\n", raw=True)
+    got = drawn(before)
     if not re.match(pattern.replace("{", r"\{").replace("}", r"\}"), got):
         sys.exit("the colours of %s: %s" % (text, got))
     expect(after)
+    return before
 
 start(mit_scheme)
 for text, pattern, after in [
@@ -245,6 +248,23 @@ send("(car (let loop (("); idle(0.5); send("\x07")
 got = drawn(expect(GREY + rb";Quit!", raw=True))
 if not re.match(r"\(\{1\}car\{\} \(\{1;34\}let(\{\} | )\{1\}loop\{\} \(\($", got):
     sys.exit("the colours of an unfinished let: %s" % got)
+finish()
+
+# Settings changed at the prompt, for the session: a style, the styles
+# shown in their colours, mistakes, and no colours.
+start(mit_scheme)
+colours("(line-editor 'style 'procedure '(underline))", r"\({1}line-editor")
+colours("(car '(1 2))", r"\({4}car({} | ){36}'", rb";Value")
+send("(line-editor 'styles)\r")
+expect(rb"\r\n\x1b\[0;4mprocedure\x1b\[0m +\(underline\)\r\n", raw=True)
+send("(line-editor 'nosuch 1)\r")
+expect(rb";Not a setting of the line editor \(styles, style, colors, ")
+send("(line-editor 'style 'procedure '(purplish))\r")
+expect(rb";Unknown style word: purplish")
+colours("(line-editor 'colors #f)", r"\({4}line-editor")
+before = colours("(cdr '(1 2))", r"\(cdr '\(1 2\)\)$", rb"Value")
+if re.search(rb"\x1b\[0;", before[before.rindex(b"\x1b[?25l"):]):
+    sys.exit("colours after (line-editor 'colors #f): %r" % before[-200:])
 finish()
 
 # NO_COLOR: no grey, in the banner either.

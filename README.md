@@ -125,8 +125,17 @@ mean`, the farewell at exit), apart from values and what programs write; `time` 
 (`;To continue: ...`) are the same grey, as styles of their own. The
 others are `prompt`, `keyword`, `procedure`, `definition` (a name
 where it is defined; none unless set), `string`, `number`,
-`quoted`, `comment`, `paren-match`, `hint`, `value` and `error`. The history is in
-`~/.mit-scheme/repl-history`. `NO_COLOR=1` turns colours off, and
+`quoted`, `comment`, `paren-match`, `hint`, `value` and `error`. A
+style's words are colours (black red green yellow blue magenta cyan
+white, also as bright-red, on-red, on-bright-red) and bold, dim,
+italic, underline and reverse.
+
+The same can be tried at the prompt, for the session, with
+`line-editor` and the setting's name, as `(line-editor 'style
+'procedure '(bright-cyan))` or `(line-editor 'unicode-math #f)`;
+`(line-editor 'styles)` shows every style in its colours.
+
+The history is in `~/.mit-scheme/repl-history`. `NO_COLOR=1` turns colours off, and
 `MITSCHEME_PLAIN_REPL=1` the editor. A file `~/.scheme.init` is loaded
 when the REPL starts.
 

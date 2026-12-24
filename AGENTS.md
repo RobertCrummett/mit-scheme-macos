@@ -68,6 +68,10 @@ output: `build/test`.
   It reaches into the syntaxer's packages. `src/bands/mechanics.scm`
   has it learn from scmutils' sources which procedures return
   procedures. `tests/names.scm` holds the cases, marked `{p:car}`.
+- **A setting of the line editor** is in three places of
+  `line-edit.scm`: `default-settings`, `settings-environment` (what the
+  settings file calls) and `setting-names` (what `(line-editor 'NAME
+  ...)` takes at the prompt).
 - **Unicode mathematics** (`scmutils/display/exdisplay.scm`) is drawn on
   a terminal; files and pipes get upstream's ASCII. That file is
   compiled with the reader folding case, so names with capitals are
