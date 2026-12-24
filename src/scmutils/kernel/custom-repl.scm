@@ -52,7 +52,12 @@ USA.
 (define repl-note			;the REPL's words, grey in the line editor
   (access repl-note (->environment '(runtime user-interface))))
 
+;;; macOS port: nothing in batch mode (--quiet), as MIT's own printer.
 (define (scmutils/repl-write objects s-expression repl)
+  (if (not (nearest-cmdl/batch-mode?))
+      (scmutils/repl-write-values objects repl)))
+
+(define (scmutils/repl-write-values objects repl)
   (let* ((port (cmdl/port repl))
 	 (edwin? (edwin-port? port)))
     (define (maybe-message val)
