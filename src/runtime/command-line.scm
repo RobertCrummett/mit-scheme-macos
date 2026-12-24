@@ -138,10 +138,10 @@ USA.
 
 ;;; "FILE:LINE: " and the error's report, on standard error, and the exit
 ;;; code 14.  FILE:LINE is where the error happened (error-location);
-;;; with no file, the report is MIT's ";report".  error-hint, if set (by the line
-;;; editor, src/repl/line-edit.scm), adds a hint, as "did you mean for?"
-;;; for an unbound variable.  Also batch-error-handler (runtime/error.scm)
-;;; in batch mode with input that is not a terminal.
+;;; with no file, the report is MIT's ";report".  error-hint, if set (by
+;;; the line editor, src/repl/line-edit.scm), adds a hint, as "did you
+;;; mean for?" for an unbound variable.  Also batch-error-handler
+;;; (runtime/error.scm) in batch mode with input that is not a terminal.
 (define (error-exit condition)
   (let ((port (console-error-port))
 	(where (guarded (lambda () (error-location condition)) #f))

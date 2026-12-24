@@ -437,7 +437,11 @@ two paths are the same only if equal. `ide-system.scm` is this port's:
 - A definition in them is shown in a copy written, read-only, when it is
   asked for, in ~/Library/Caches/MIT-Scheme/sources/{runtime,scmutils}.
 - File names are as they are (`ide-true-name`; Windows writes each part
-  in its directory's case).
+  in its directory's case). So a file loaded both as /tmp/a.scm and by
+  a relative name from /tmp, where the working directory is
+  /private/tmp, has its definitions twice; following the links in
+  ide-true-name would make them one, but give an editor that opened
+  /tmp/a.scm, as the language server's client, a name it does not know.
 
 The first search of all the library's sources takes 0.7 s in mechanics,
 0.4 s in mit-scheme (Windows: 0.6 s); one in a compiled procedure's own
