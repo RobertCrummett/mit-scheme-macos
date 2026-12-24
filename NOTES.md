@@ -226,6 +226,53 @@ Then TERM: `*-256color` is 8 bits, `*direct` 24, anything else 4.
 style for the farewell at exit in 128 bytes, room for any style of a
 few colours.
 
+**The session shown again** (`src/repl/screen.scm`, the design of the
+Windows port's, which reads the console's screen back). Everything the
+console and the error port write is recorded (to 1 MiB, the oldest
+dropped), as text and the names of its styles: the editor's prompts and
+input (the rows it drew, recorded when the line is entered), values,
+what programs write (`run-shell-command`'s output comes through Scheme's
+port too), what is typed for `read-line` (from the echo) and the names
+Tab lists. When the styles have changed, the prompt shows the record
+again, one of three ways:
+
+- In place, when all of it is on the screen. A terminal cannot be read
+  back, but it says where its cursor is (it answers ESC [ 6 n with ESC [
+  row ; column R): when the editor starts, at the start of a row, the row
+  where the session begins (the anchor), and now. The record says how
+  its text wraps at the window's width (a terminal moves to the next row
+  only when a character goes past the last column), into N rows; if the
+  cursor is now on row anchor + N - 1, at the column where the record
+  ends, nothing has scrolled, and each row is written again where it is.
+  A row is not sure if it has a character that is not one column wide
+  (East Asian wide, emoji) or a control character other than a line
+  break, tab, CR or BEL, or an escape sequence other than a colour: then
+  the whole session is not in place.
+- Otherwise, with `(scrollback #t)`, the default, and the whole session
+  recorded: ESC [ H ESC [ 2 J ESC [ 3 J erases the screen and the
+  scrollback, and the record is written again, with the screen cleared
+  where `(clear)` cleared it. That erases what the terminal showed before
+  Scheme; the Windows port keeps its last screenful, read back at the
+  start, but nothing here can read it. The session then begins at row 1.
+- Otherwise the rows at the bottom of the screen, counted up from the
+  cursor as long as they are sure.
+
+The answer is read in raw mode, for at most 500 ms; keys typed meanwhile
+are kept, and the editor reads them first. A resized window (SIGWINCH,
+which the runtime turns into `event:console-resize`, or a size that
+differs from the last) drops the anchor: Terminal.app and WezTerm wrap
+the rows anew, so their places are no longer known, and the next repaint
+replays. Keys typed while Scheme is busy are echoed by the terminal,
+outside the record; the cursor then is not where the record says, and
+the repaint replays. Terminal.app 2.15 and WezTerm 20240203 answer ESC [
+6 n and erase their scrollback for ESC [ 3 J. In both, sessions were
+driven by a program that typed into a pseudo-terminal of its own and
+passed its output on: in place, replayed after 150 rows, the bottom rows
+with `(scrollback #f)`, and replayed after a resize (WezTerm ignores ESC
+[ 8 t, so the resize is Terminal.app's alone). WezTerm's screen was read
+with `wezterm cli get-text`; Terminal.app's answers to ESC [ 6 n were the
+same as those of `tests/repl.py`'s terminal, given the same output.
+
 **Mathematics in Unicode.** scmutils' `display/exdisplay.scm` has a
 second table of unparsers (Greek letters, raised and lowered digits, a
 combining dot over a one-letter name, box-drawing brackets and bars),

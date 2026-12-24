@@ -26,7 +26,8 @@ output: `build/test`.
   `src/libraries` MIT's Scheme sources; `src/scmutils` MIT's scmutils
   plus `settings.scm`; `src/graphics`, `src/repl` (the line editor,
   `line-edit.scm`; `names.scm` finds what each name is, `styles.scm`
-  how a style looks), `src/bands` this port's parts.
+  how a style looks, `screen.scm` records the session and shows it again
+  when the styles change), `src/bands` this port's parts.
 - `tests/run.sh` drives the tests; `tests/macos.scm` holds this port's
   checks, `tests/names.scm` the colours of names.
 
@@ -68,6 +69,16 @@ output: `build/test`.
   It reaches into the syntaxer's packages. `src/bands/mechanics.scm`
   has it learn from scmutils' sources which procedures return
   procedures. `tests/names.scm` holds the cases, marked `{p:car}`.
+- **Repainting** (`src/repl/screen.scm`): console output is recorded
+  with the names of its styles, never their escape sequences, so write
+  in a style with `with-style` or `write-style`, and what is not text
+  (the editor's drawing, cursor moves) with `write-unrecorded`; the
+  editor records the rows it drew when a line is entered. A repaint in
+  place works out where each row is from the record and the cursor's
+  position (ESC [ 6 n), so the record must hold every character that
+  reached the terminal, and `recorded-rows` must wrap them as a terminal
+  does; a row it cannot be sure of is never written in place.
+  `tests/repl.py` has a small terminal (`Terminal`) to check the screen.
 - **A setting of the line editor** is in three places of
   `line-edit.scm`: `default-settings`, `settings-environment` (what the
   settings file calls) and `setting-names` (what `(line-editor 'NAME

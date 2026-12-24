@@ -2,7 +2,7 @@
 # colours, the history, Unicode, scmutils' printer and its mathematics,
 # and a file name that is not ASCII.  Run in a scratch folder as
 #   python3 tests/repl.py build/mechanics
-import os, pty, re, select, sys, time
+import codecs, fcntl, os, pty, re, select, struct, sys, termios, time, unicodedata
 
 with open("é.scm", "w", encoding="utf-8") as f:
     f.write('(define from-file "é")\n')
@@ -11,11 +11,154 @@ SGR = re.compile(rb"\x1b\[[0-9;]*m")
 GREY = rb"\x1b\[0;90m"          # the note style: the REPL's own words
 RESET = rb"\x1b\[0m"
 
+class Terminal:
+    # Enough of a terminal for the REPL: a screen and its scrollback, of
+    # characters with their colours, and the answer to ESC [ 6 n, "where
+    # is the cursor?".  A cleared screen goes to the scrollback, as in
+    # Terminal.app and iTerm2.
+    def __init__(self, rows, columns):
+        self.rows, self.columns = rows, columns
+        self.screen = [self.blank() for _ in range(rows)]
+        self.scrollback = []
+        self.row = self.column = 0
+        self.wrap_due = False
+        self.sgr = ""
+        self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        self.pending = ""
+    def blank(self):
+        return [[" ", ""] for _ in range(self.columns)]
+    def linefeed(self):
+        if self.row == self.rows - 1:
+            self.scrollback.append(self.screen.pop(0))
+            self.screen.append(self.blank())
+        else:
+            self.row += 1
+    def put(self, char):
+        if unicodedata.combining(char) and self.column + self.wrap_due > 0:
+            cell = self.screen[self.row][self.column - (not self.wrap_due)]
+            cell[0] += char
+            return
+        if self.wrap_due:
+            self.column, self.wrap_due = 0, False
+            self.linefeed()
+        self.screen[self.row][self.column] = [char, self.sgr]
+        if self.column == self.columns - 1:
+            self.wrap_due = True
+        else:
+            self.column += 1
+    def csi(self, params, final):
+        numbers = [int(p) if p.isdigit() else 0 for p in params.split(";")]
+        n = max(1, numbers[0])
+        if params.startswith("?"):
+            return b""
+        if final == "m":
+            if params in ("", "0"):
+                self.sgr = ""
+            elif params.startswith("0;"):
+                self.sgr = params[2:]
+            else:
+                self.sgr = self.sgr + ";" + params if self.sgr else params
+            return b""
+        self.wrap_due = False
+        if final == "A": self.row = max(0, self.row - n)
+        elif final == "B": self.row = min(self.rows - 1, self.row + n)
+        elif final == "C": self.column = min(self.columns - 1, self.column + n)
+        elif final == "D": self.column = max(0, self.column - n)
+        elif final in "Hf":
+            self.row = min(self.rows, max(1, numbers[0])) - 1
+            self.column = min(self.columns, max(1, numbers[1] if len(numbers) > 1 else 1)) - 1
+        elif final == "J":
+            if numbers[0] == 0:
+                self.screen[self.row][self.column:] = self.blank()[self.column:]
+                for r in range(self.row + 1, self.rows):
+                    self.screen[r] = self.blank()
+            elif numbers[0] == 2:
+                used = [r for r in range(self.rows) if self.line(self.screen[r])]
+                self.scrollback += self.screen[:used[-1] + 1] if used else []
+                self.screen = [self.blank() for _ in range(self.rows)]
+            elif numbers[0] == 3:
+                self.scrollback = []
+        elif final == "K":
+            self.screen[self.row][self.column:] = self.blank()[self.column:]
+        elif final == "n" and params == "6":
+            return ("\x1b[%d;%dR" % (self.row + 1, self.column + 1)).encode()
+        return b""
+    def feed(self, data):
+        # Returns what the terminal answers.
+        text = self.pending + self.decoder.decode(data)
+        self.pending = ""
+        answer = b""
+        i = 0
+        while i < len(text):
+            char = text[i]
+            if char == "\x1b":
+                m = re.match(r"\x1b\[([0-9;?]*)([@-~])", text[i:])
+                if m:
+                    answer += self.csi(m.group(1), m.group(2))
+                    i += m.end()
+                    continue
+                if len(text) - i < 16 and re.fullmatch(r"\x1b(\[[0-9;?]*)?", text[i:]):
+                    self.pending = text[i:]
+                    break
+                i += 2
+                continue
+            if char == "\r": self.column, self.wrap_due = 0, False
+            elif char == "\n": self.wrap_due = False; self.linefeed()
+            elif char == "\b": self.column, self.wrap_due = max(0, self.column - 1), False
+            elif char == "\t": self.column = min(self.columns - 1, (self.column // 8 + 1) * 8)
+            elif char >= " ": self.put(char)
+            i += 1
+        return answer
+    def resize(self, rows, columns):
+        # Rows are cut or filled out, not wrapped anew; when there are
+        # fewer, those above the cursor go to the scrollback.
+        fit = lambda cells: (cells + self.blank())[:columns]
+        self.columns = columns
+        self.scrollback = [fit(cells) for cells in self.scrollback]
+        screen = [fit(cells) for cells in self.screen]
+        while len(screen) > rows:
+            if self.row > 0:
+                self.scrollback.append(screen.pop(0))
+                self.row -= 1
+            else:
+                screen.pop()
+        self.rows = rows
+        self.screen = screen + [self.blank() for _ in range(rows - len(screen))]
+        self.column, self.wrap_due = min(self.column, columns - 1), False
+    def line(self, cells):
+        # A row as text, with {SGR} where the colours change ({} for none).
+        out, sgr = "", ""
+        for char, cell_sgr in cells:
+            if cell_sgr != sgr:
+                out += "{%s}" % cell_sgr
+                sgr = cell_sgr
+            out += char
+        return re.sub(r"(\{\})? +$", "", out)
+    def text(self):
+        # The scrollback and the screen, after a line break, without the
+        # empty rows at the end.
+        lines = [self.line(cells) for cells in self.scrollback + self.screen]
+        while lines and not lines[-1]:
+            lines.pop()
+        return "\n" + "\n".join(lines)
+
+def take(data):
+    # What the program wrote, as the terminal sees it; it may answer.
+    global seen, everything
+    seen += data
+    everything += data
+    answer = terminal.feed(data)
+    if answer:
+        os.write(fd, answer)
+
+ROWS, COLUMNS = 60, 100
+
 def start(program, **env):
     # PROGRAM in a pseudo-terminal, with ENV added to the environment.
-    global pid, fd, seen, everything
+    global pid, fd, seen, everything, terminal
     pid, fd = pty.fork()
     if pid == 0:
+        fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLUMNS, 0, 0))
         os.environ["TERM"] = "xterm-256color"
         # Not the colour depth of the terminal the tests run in.
         for name in ["COLORTERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION"]:
@@ -23,6 +166,7 @@ def start(program, **env):
         os.environ.update(env)
         os.execv(program, [program, "--no-init-file"])
     seen = everything = b""
+    terminal = Terminal(ROWS, COLUMNS)
 
 def expect(pattern, raw=False):
     # Wait up to 30 s for PATTERN in the output since the last match: in
@@ -38,8 +182,7 @@ def expect(pattern, raw=False):
         data = os.read(fd, 65536) if ready else b""
         if not data:
             sys.exit("expected %r, after:\n%s" % (pattern, seen.decode(errors="replace")))
-        seen += data
-        everything += data
+        take(data)
     if raw:
         before, seen = seen[:m.start()], seen[m.end():]
         return before
@@ -62,9 +205,7 @@ def idle(seconds):
     end = time.time() + seconds
     while time.time() < end:
         if select.select([fd], [], [], max(0, end - time.time()))[0]:
-            data = os.read(fd, 65536)
-            seen += data
-            everything += data
+            take(os.read(fd, 65536))
 
 def finish():
     global everything
@@ -79,7 +220,7 @@ def finish():
                 break
             if not data:
                 break
-            everything += data
+            take(data)
     code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
     if code:
         sys.exit("exit code %d" % code)
@@ -218,17 +359,34 @@ def drawn(before):
     # The input as last drawn in BEFORE, with its styles marked so.
     last = before[before.rindex(b"\x1b[?25l"):]
     text = re.split(rb"(?:\]=>|error>) ", last, maxsplit=1)[1].split(b"\r")[0]
-    text = re.sub(rb"\x1b\[0;([0-9;]+)m", rb"{\1}", text).replace(b"\x1b[0m", b"{}")
-    return text.decode()[2:] if text.startswith(b"{}") else text.decode()
+    # Each mark where the colours of the characters change, as on a screen.
+    out, sgr, shown = "", "", ""
+    for piece in re.split(rb"(\x1b\[[0-9;]*m)", text):
+        m = re.fullmatch(rb"\x1b\[(?:0;)?([0-9;]*)m", piece)
+        if m:
+            sgr = "" if m.group(1) == b"0" else m.group(1).decode()
+        elif piece:
+            if sgr != shown:
+                out += "{%s}" % sgr
+                shown = sgr
+            out += piece.decode()
+    return out
 
-def colours(text, pattern, after=rb"\]=> "):
-    # Enter TEXT; it was drawn as PATTERN; wait for AFTER (the next prompt).
+def prompt():
+    # Wait for an empty prompt: the editor is reading keys.  (Keys sent
+    # before are echoed by the terminal, which the REPL does not know of.)
+    expect(rb"(\]=>|error>) (\x1b\[0m)?\r\x1b\[\d+C\x1b\[\?25h", raw=True)
+
+def colours(text, pattern, after=None):
+    # Enter TEXT; it was drawn as PATTERN; wait for AFTER, then the prompt.
     send(text + "\r")
     before = expect(rb"\x1b\[\?25h\r\r\n", raw=True)
     got = drawn(before)
     if not re.match(pattern.replace("{", r"\{").replace("}", r"\}"), got):
         sys.exit("the colours of %s: %s" % (text, got))
-    expect(after)
+    if after:
+        expect(after)
+    prompt()
     return before
 
 start(mit_scheme)
@@ -254,20 +412,149 @@ if not re.match(r"\(\{1\}car\{\} \(\{1;34\}let(\{\} | )\{1\}loop\{\} \(\($", got
 finish()
 
 # Settings changed at the prompt, for the session: a style, the styles
-# shown in their colours, mistakes, and no colours.
+# shown in their colours, mistakes.  The session is shown again in the
+# new style: none is left in the old one.
+def screen(pattern, present=True):
+    # Whether the terminal shows PATTERN, with colours marked as in
+    # drawn(); \n is a line break, and the screen starts with one.
+    text = terminal.text()
+    found = re.search(pattern.replace("{", r"\{").replace("}", r"\}"), text)
+    if bool(found) != present:
+        sys.exit("the screen %s %s:\n%s" % ("lacks" if present else "has",
+                                            pattern, text))
+
+def together(*lines):
+    # Whether LINES are lines of the screen, one after another, as text.
+    text = re.sub(r"\{[0-9;]*\}", "", terminal.text()) + "\n"
+    if "\n" + "\n".join(lines) + "\n" not in text:
+        sys.exit("not on the screen together: %r\n%s" % (lines, text))
+
 start(mit_scheme)
+prompt()
 colours("(line-editor 'style 'procedure '(underline))", r"\({1}line-editor")
 colours("(car '(1 2))", r"\({4}car({} | ){36}'", rb";Value")
 send("(line-editor 'styles)\r")
-expect(rb"\r\n\x1b\[0;4mprocedure\x1b\[0m +\(underline\)\r\n", raw=True)
+expect(rb"\r\n\x1b\[0;4mprocedure\x1b\[0m +\(underline\)\r\n", raw=True); prompt()
 send("(line-editor 'nosuch 1)\r")
-expect(rb";Not a setting of the line editor \(styles, style, colors, ")
+expect(rb";Not a setting of the line editor \(styles, style, colors, "); prompt()
 send("(line-editor 'style 'procedure '(purplish))\r")
-expect(rb";Unknown style word: purplish")
-colours("(line-editor 'colors #f)", r"\({4}line-editor")
-before = colours("(cdr '(1 2))", r"\(cdr '\(1 2\)\)$", rb"Value")
+expect(rb";Unknown style word: purplish"); prompt()
+colours("(line-editor 'style 'procedure '(bright-red))", r"\({4}line-editor")
+colours("(cdr '(1 2))", r"\({91}cdr", rb";Value")
+screen(r"\({91}car({} | ){36}'")
+screen(r"\n{91}procedure({})? +({})?\(underline\)\n")
+screen(r";Not a setting of the line editor \(styles, style,")
+screen(r"1 \]=> {}\({91}cdr")
+screen(r"{4}", False)
+finish()
+
+# (line-editor 'colors #f) takes the colours off the screen too.
+start(mit_scheme)
+prompt()
+colours("(car '(1 2))", r"\(", rb";Value")
+colours("(line-editor 'colors #f)", r"\(")
+before = colours("(cdr '(3 4))", r"\(cdr '\(3 4\)\)$", rb"Value")
 if re.search(rb"\x1b\[0;", before[before.rindex(b"\x1b[?25l"):]):
     sys.exit("colours after (line-editor 'colors #f): %r" % before[-200:])
+together("1 ]=> (car '(1 2))", ";Value: 1")
+screen(r"{[0-9]", False)
+finish()
+
+# A colour scheme loaded at the prompt repaints what is on the screen:
+# earlier prompts, input, values and notes, and nothing else.
+with open("theme.scm", "w") as f:
+    f.write("(line-editor 'style 'prompt '(cyan))\n"
+            "(line-editor 'style 'procedure '(underline))\n"
+            "(line-editor 'style 'string '(red))\n"
+            "(line-editor 'style 'value '(green))\n"
+            "(line-editor 'style 'note '(blue))\n")
+start(mit_scheme)
+prompt()
+colours('(string-append "one" "two")', r"\(", rb";Value")
+send("(define (sq x)"); expect(rb"sq"); idle(0.1)
+send("\n"); idle(0.1)
+send("(* x x))\r"); expect(rb";Value"); prompt()
+colours('(begin (run-shell-command "echo from-cmd") (write-string "café φ\u0307 end") 5)',
+        r"\(", rb";Value")
+colours("(make-string 130 #\\w)", r"\(", rb";Value")
+colours("(write-string (list->string (list #\\escape #\\[ #\\3 #\\5 #\\m #\\o #\\w #\\n #\\escape #\\[ #\\m #\\!)))",
+        r"\(", rb";Unspecified")
+colours("(car 5)", r"\(", rb"correct type")
+colours('(load "theme.scm")', r"\(", rb"done")
+colours('(string-append "x" "y")', r"\(", rb";Value")
+screen(r'\n{36}1 \]=> {}\({4}string-append({} | ){31}"one"({} {31}| )"two"{}\)\n(\n)?{34};Value:({} | ){32}"onetwo"')
+screen(r"\n{36}1 \]=> {}\({1;34}define{} \({4}sq({} | )x\)\n")
+screen(r"\({4}\*({} | )x x\)\)\n{34};Value:({} | ){32}sq")
+screen(r"\nfrom-cmd\n")
+screen("\ncafé φ\u0307 end\n")
+screen(r'{32}"w+({})?\n({32})?w+"')
+screen(r"{35}own({})?!")
+screen(r"{1;31};The object 5")
+screen(r'{34};Loading "theme.scm"')
+screen(r'\({4}string-append({} | ){31}"x"')
+screen(r"{1;35}", False)
+screen(r'{33}"|{32}"one"', False)
+screen(r"\({1}car", False)
+finish()
+
+# When the session is longer than the screen, a new colour scheme shows
+# all of it again: what has scrolled off the top, what was cleared, and
+# what was typed for a program.
+start(mit_scheme, COLORTERM="truecolor")
+prompt()
+colours('(string-append "first" "one")', r"\(", rb";Value")
+colours("(clear)", r"\(")
+send("(read-line)\r"); idle(0.3)
+send("typed by hand\r"); expect(rb";Value"); prompt()
+colours("(do ((i 0 (+ i 1))) ((= i 90)) (write (list 'row i)) (newline))", r"\(", rb"row 89")
+colours("""(begin (line-editor 'style 'procedure '("#ff8800")) (line-editor 'style 'value '(bold "#08f" "on-#101010")))""",
+        r"\(", rb"Unspecified")
+colours("(car '(last))", r"\(", rb";Value")
+screen(r"\n{90}MIT/GNU Scheme running")
+screen(r'\({38;2;255;136;0}string-append({} | ){32}"first"')
+screen(r'{90};Value:({} | ){1;38;2;0;136;255;48;2;16;16;16}"firstone"')
+screen(r"\ntyped by hand\n")
+screen(r'{90};Value:({} | ){1;38;2;0;136;255;48;2;16;16;16}"typed by hand"')
+together("(row 0)", "(row 1)", "(row 2)")
+together("(row 41)", "(row 42)")
+together("(row 88)", "(row 89)")
+screen(r"\({38;2;255;136;0}car")
+screen(r"{1}", False)
+finish()
+
+# Once the window has changed size, where the rows are is not known (a
+# terminal may wrap them anew): a new style shows the session again, at
+# the new width.
+def resize(rows, columns):
+    # The window changes size; the program is told (SIGWINCH).
+    terminal.resize(rows, columns)
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+
+start(mit_scheme)
+prompt()
+colours("(make-string 70 #\\w)", r"\(", rb";Value")
+resize(40, 60)
+colours("(line-editor 'style 'procedure '(underline))", r"\(", rb"Unspecified")
+colours("(car '(1 2))", r"\({4}car", rb";Value")
+text = re.sub(r"\{[0-9;]*\}", "", terminal.text())
+if text.count("MIT/GNU Scheme running") != 1 or not re.search(r'\n;Value: "w{51}\nw{19}"\n', text):
+    sys.exit("after the window changed size:\n" + terminal.text())
+screen(r"\({4}make-string")
+finish()
+
+# With (scrollback #f), what has scrolled away stays as it was; and
+# (color-depth 4) gives the nearest of the terminal's sixteen colours.
+with open("keep-settings.scm", "w") as f:
+    f.write("(scrollback #f)\n(color-depth 4)\n")
+start(mit_scheme, MITSCHEME_REPL_SETTINGS=os.path.abspath("keep-settings.scm"))
+prompt()
+colours('(string-append "first" "one")', r"\(", rb";Value")
+colours("(do ((i 0 (+ i 1))) ((= i 90)) (write (list 'row i)) (newline))", r"\(", rb"row 89")
+colours("""(line-editor 'style 'procedure '("#ff1010"))""", r"\(", rb"Unspecified")
+colours("(car '(last))", r"\(", rb";Value")
+screen(r'\({1}string-append({} | ){32}"first"')
+screen(r"\({91}line-editor")
+screen(r"\({91}car")
 finish()
 
 # A style's colours can be given in hexadecimal, before and behind; a
@@ -276,7 +563,7 @@ start(mit_scheme, COLORTERM="truecolor")
 colours("(line-editor 'style 'procedure '(bold \"#ff8800\" \"on-#123\"))", r"\({1}line-editor")
 colours("(car '(1 2))", r"\({1;38;2;255;136;0;48;2;17;34;51}car", rb";Value")
 send("(line-editor 'style 'procedure '(\"#ff88\"))\r")
-expect(rb'Unknown style word: "#ff88"')
+expect(rb'Unknown style word: "#ff88"'); prompt()
 colours("(line-editor 'color-depth 4)", r"\(")
 colours("(line-editor 'style 'procedure '(\"#ff1010\"))", r"\(")
 colours("(line-editor 'style 'number '(\"on-#0000e0\"))", r"\(")
@@ -304,7 +591,7 @@ for env, code in [({}, "38;5;208"),
 
 # NO_COLOR: no grey, in the banner either.
 start(mit_scheme, NO_COLOR="1")
-expect(rb"^MIT/GNU Scheme running under ", raw=True)
+expect(rb"^(\x1b\[6n)?MIT/GNU Scheme running under ", raw=True)
 send("(+ 1 2)\r"); expect(rb";Value: 3", raw=True)
 finish()
 if re.search(GREY, everything):

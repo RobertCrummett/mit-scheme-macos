@@ -139,6 +139,14 @@ The same can be tried at the prompt, for the session, with
 'procedure '(bright-cyan))` or `(line-editor 'unicode-math #f)`;
 `(line-editor 'styles)` shows every style in its colours.
 
+When the styles change (so also when a file of them is loaded), the
+session is shown again in the new ones. While all of it is on the
+screen, it is written again where it is; once some has scrolled away,
+or the window was resized, the screen and its scrollback are cleared
+and the session written out again, which clears too what the terminal
+showed before Scheme started. `(scrollback #f)` in the settings file
+never clears: then only the rows at the bottom of the screen change.
+
 The history is in `~/.mit-scheme/repl-history`. `NO_COLOR=1` turns colours off, and
 `MITSCHEME_PLAIN_REPL=1` the editor. A file `~/.scheme.init` is loaded
 when the REPL starts.

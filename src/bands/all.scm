@@ -10,6 +10,7 @@
 	    synchronous-subprocess wt-tree))
 
 (cf "styles")
+(cf "screen")
 (cf "line-edit")
 (cf "names")
 (cf "device")
