@@ -24,9 +24,11 @@ output: `build/test`.
 - `src/microcode` C (embedded.c: the files built into the program);
   `src/runtime`, `src/compiler`, `src/sf`, `src/cref`, `src/sos`,
   `src/libraries` MIT's Scheme sources; `src/scmutils` MIT's scmutils
-  plus `settings.scm`; `src/graphics`, `src/repl`, `src/bands` this
-  port's parts.
-- `tests/run.sh` drives the tests; `tests/macos.scm` holds this port's checks.
+  plus `settings.scm`; `src/graphics`, `src/repl` (the line editor,
+  `line-edit.scm`; `names.scm` finds what each name is), `src/bands`
+  this port's parts.
+- `tests/run.sh` drives the tests; `tests/macos.scm` holds this port's
+  checks, `tests/names.scm` the colours of names.
 
 ## Invariants that are easy to break
 
@@ -60,6 +62,12 @@ output: `build/test`.
   "my dé θ".
 - Band code that is loaded, not compiled into the runtime, must call
   primitives with `make-primitive-procedure`, not `ucode-primitive`.
+- **Colours of names** (`src/repl/names.scm`) come from an analysis of
+  the text at every key: it must never fail, take long, or run the
+  user's code (only syntax-rules macros and the system's are expanded).
+  It reaches into the syntaxer's packages. `src/bands/mechanics.scm`
+  has it learn from scmutils' sources which procedures return
+  procedures. `tests/names.scm` holds the cases, marked `{p:car}`.
 - **Unicode mathematics** (`scmutils/display/exdisplay.scm`) is drawn on
   a terminal; files and pipes get upstream's ASCII. That file is
   compiled with the reader folding case, so names with capitals are

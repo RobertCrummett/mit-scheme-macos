@@ -10,6 +10,7 @@
 	    synchronous-subprocess wt-tree))
 
 (cf "line-edit")
+(cf "names")
 (cf "device")
 (load "install")
 (load "device" (extend-top-level-environment system-global-environment))

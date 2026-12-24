@@ -193,6 +193,22 @@ this port changes to know `macos`).
 `src/repl/install.scm`; it is on only when the console's input and
 output are both a terminal.
 
+**Names.** `src/repl/names.scm` (the Windows port's, unchanged) reads
+the input at every key, expands it as the syntaxer would (syntax-rules
+macros and the system's only, never a transformer of the user's), and
+gives each name what it is: a keyword, a procedure (bound to one, called,
+or given to what calls it), or nothing. A name defined as a call has what
+the call returns; for scmutils' procedures that is learnt from scmutils'
+sources when the mechanics band is made (`src/bands/mechanics.scm`, 4 s
+of the build). The editor keeps the last text's styles, so a key that does
+not change the text costs nothing. On this 8 GB M2, at the end of a
+30-line definition (1212 characters), the analysis takes 1.3 ms when the
+processor is busy and 7.6 ms (8.7 ms) after 20 ms (100 ms) idle, as
+between typed keys: the cores slow down when idle. From a key to the
+screen redrawn, over the whole definition typed at 20 ms a key, the mean
+is 6.6 ms, the median 6.0 ms and 95% are under 12.5 ms; on its last line,
+14 ms (5 ms without the colours of names).
+
 **Mathematics in Unicode.** scmutils' `display/exdisplay.scm` has a
 second table of unparsers (Greek letters, raised and lowered digits, a
 combining dot over a one-letter name, box-drawing brackets and bars),

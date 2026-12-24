@@ -105,6 +105,10 @@ S
 check moved-program 0 '(source macos)' "$moved/mit-scheme" moved.scm
 check moved-mechanics 0 '(* 3 (expt y 2))' "$moved/mechanics" mechanics.scm
 
+echo "== the names the line editor colours (tests/names.scm)"
+check names-mit-scheme 0 'names ok' "$bin/mit-scheme" "$root/tests/names.scm" plain
+check names-mechanics 0 'names ok' "$bin/mechanics" "$root/tests/names.scm" mechanics
+
 echo "== messages"
 # One line, saying what is wrong and what to do.
 printf '(define (f x)\n  (car x))\n\n#| a\n comment |#\n; another\n(f 5)\n' > "$s/nested.scm"

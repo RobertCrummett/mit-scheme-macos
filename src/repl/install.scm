@@ -2,8 +2,9 @@
 ;;; src/bands/all.scm loads this before saving all.com (and so mechanics.com).
 ;;; The editor (line-edit next to this file: compiled if all.scm has
 ;;; compiled it, else the source) goes into an environment of its
-;;; own, extending the package that can see the console port's internals;
-;;; only `line-editor' is added globally.  Whenever the band starts, the
+;;; own, extending the package that can see the console port's internals,
+;;; with names.scm, which finds what the names in the input are; only
+;;; `line-editor' is added globally.  Whenever the band starts, the
 ;;; editor decides again whether to be on: only when the console's input
 ;;; and output are both a terminal (not a pipe or a file, and not
 ;;; TERM=dumb), and not with --emacs, --batch-mode or
@@ -13,9 +14,13 @@
 (let ((env (extend-top-level-environment
 	    (->environment '(runtime emacs-interface)))))
   (parameterize ((param:suppress-loading-message? #t))
-    (load (merge-pathnames "line-edit"
-			   (directory-pathname (current-load-pathname)))
-	  env))
+    (let ((directory (directory-pathname (current-load-pathname))))
+      (load (merge-pathnames "line-edit" directory) env)
+      (load (merge-pathnames "names" directory) env)))
+  ;; For src/bands/mechanics.scm, which teaches it scmutils' procedures.
+  (environment-define (->environment '(runtime emacs-interface))
+		      'line-editor-environment
+		      env)
   (let ((restart! (environment-lookup env 'line-editor:restart!)))
     (add-event-receiver! event:after-restore
       (lambda ()

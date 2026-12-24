@@ -205,6 +205,48 @@ send("(2d-show-expression '(* omega (/ 1 b)))\r")
 expect(rb"\r\n      1\r\nomega -\r\n      b\r\n")
 finish()
 
+# Names are coloured by what they are, the same where they are defined
+# and where they are used: keywords {1;34}, procedures {1}, numbers {33},
+# quoted {36} (the SGR codes after "0;", and {} for none).  Parameters
+# and undefined names are plain (but a parameter that is called is a
+# procedure), and so is a procedure's name where the text binds or
+# defines it as something else; quoted lists are quoted throughout.
+def drawn(before):
+    # The input as last drawn in BEFORE, with its styles marked so.
+    last = before[before.rindex(b"\x1b[?25l"):]
+    text = re.split(rb"(?:\]=>|error>) ", last, maxsplit=1)[1].split(b"\r")[0]
+    text = re.sub(rb"\x1b\[0;([0-9;]+)m", rb"{\1}", text).replace(b"\x1b[0m", b"{}")
+    return text.decode()[2:] if text.startswith(b"{}") else text.decode()
+
+def colours(text, pattern, after):
+    send(text + "\r")
+    got = drawn(expect(rb"\x1b\[\?25h\r\r\n", raw=True))
+    if not re.match(pattern.replace("{", r"\{").replace("}", r"\}"), got):
+        sys.exit("the colours of %s: %s" % (text, got))
+    expect(after)
+
+start(mit_scheme)
+for text, pattern, after in [
+        ("(define (cube x) (* x x x))", r"\({1;34}define{} \({1}cube{} x\) \({1}\*{} x x x\)\)$", rb";Value"),
+        ("(map cube (list 1 2))", r"\({1}map({} | ){1}cube{} \({1}list({} | ){33}1({} {33}| )2{}\)\)$", rb";Value"),
+        ("(define five 5)", r"\({1;34}define{} five({} | ){33}5{}\)$", rb";Value"),
+        ("(list five nosuch)", r"\({1}list{} five nosuch\)$", rb"Unbound"),
+        ("(define-syntax twice (syntax-rules () ((_ e) (begin e e))))", r"\({1;34}define-syntax{} {1;34}twice{} \({1;34}syntax-rules{}", rb";Value"),
+        ("(twice (cube five))", r"\({1;34}twice{} \({1}cube{} five\)\)$", rb";Value"),
+        ("(let ((list 3) (f (lambda (y) y))) (f list))", r"\({1;34}let{} \(\(list({} | ){33}3{}\) \({1}f{} \({1;34}lambda{} \(y\) y\)\)\) \({1}f{} list\)\)$", rb";Value"),
+        ("(define ((curried a) car) (curried car))", r"\({1;34}define{} \(\({1}curried{} a\) car\) \({1}curried{} car\)\)$", rb";Value"),
+        ("'(car (define x))", r"{36}'{}\({36}car({} | {})\({36}define({} {36}| )x{}\)\)$", rb";Value"),
+        ("(define cube 5) (list cube)", r"\({1;34}define{} cube({} | ){33}5{}\) \({1}list{} cube\)$", rb";Value"),
+        ("(define cube car) (cube '(1))", r"\({1;34}define({} | ){1}cube({} {1}| )car{}\) \({1}cube({} | ){36}'{}\({33}1{}\)", rb";Value"),
+        ("(define (twice f) (f (f 1)))", r"\({1;34}define{} \({1}twice({} {1}| )f{}\) \({1}f({} | {})\({1}f({} | ){33}1{}\)\)\)$", rb";Value"),
+        ("(eq? (the-environment) 'car)", r"\({1}eq\?{} \({1;34}the-environment{}\) {36}'car{}\)$", rb";Value")]:
+    colours(text, pattern, after)
+send("(car (let loop (("); idle(0.5); send("\x07")
+got = drawn(expect(GREY + rb";Quit!", raw=True))
+if not re.match(r"\(\{1\}car\{\} \(\{1;34\}let(\{\} | )\{1\}loop\{\} \(\($", got):
+    sys.exit("the colours of an unfinished let: %s" % got)
+finish()
+
 # NO_COLOR: no grey, in the banner either.
 start(mit_scheme, NO_COLOR="1")
 expect(rb"^MIT/GNU Scheme running under ", raw=True)

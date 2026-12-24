@@ -101,6 +101,13 @@ Several forms entered at once (on one line, or with Ctrl-J between
 lines) run as one: only the last one's value is shown, and an error
 stops the rest. Sent or pasted text (vim-slime) runs line by line.
 
+In the input a name shows what it is, where it is defined and where it
+is used: special forms and macros are blue, procedures bold, quoted
+names cyan, variables and names that are not defined plain (so a
+procedure that stays plain is missing or misspelt). This follows your
+definitions, lets and macros as you type: in `(define (twice f) (f (f
+1)))` f is bold, since it is called.
+
 `(help)` shows how to look around: `(apropos "integr")` lists the
 names that contain "integr", `(pa procedure)` its parameters,
 `(pp procedure)` its definition, and in mechanics `(source 'name)`
@@ -112,11 +119,12 @@ Scheme's own `2 error>` levels and debugger, put `(error-levels #t)` in
 `~/.mit-scheme/repl-settings.scm`, which also takes `(colors #f)`,
 `(float-digits 6)`, `(math-display #t)` (values laid out as
 mathematics), `(unicode-math #f)` (mathematics in ASCII) and styles, as
-`(style 'note '(dim))`. `note` is the grey of the REPL's own words
+`(style 'procedure '(bright-cyan))` or `(style 'note '(dim))`. `note` is the grey of the REPL's own words
 (the banner, `;Value:`, `;No return value.`, `;Loading`, `;Did you
 mean`, the farewell at exit), apart from values and what programs write; `time` (`;Took 3.2 s`) and `restarts`
 (`;To continue: ...`) are the same grey, as styles of their own. The
-others are `prompt`, `keyword`, `definition`, `string`, `number`,
+others are `prompt`, `keyword`, `procedure`, `definition` (a name
+where it is defined; none unless set), `string`, `number`,
 `quoted`, `comment`, `paren-match`, `hint`, `value` and `error`. The history is in
 `~/.mit-scheme/repl-history`. `NO_COLOR=1` turns colours off, and
 `MITSCHEME_PLAIN_REPL=1` the editor. A file `~/.scheme.init` is loaded
