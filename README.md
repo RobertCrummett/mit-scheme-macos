@@ -208,8 +208,9 @@ of arguments (`velocities takes 1 argument; 2 given`), and offers
 completion, hover, signature help, go to definition (into scmutils' and
 the runtime's sources too, read-only copies in
 `~/Library/Caches/MIT-Scheme`), symbols, references, rename and
-indentation. For Neovim 0.11 or later, with `mechanics` on your `PATH`,
-in `init.lua`:
+indentation. What the other `.scm` files of the project define counts as
+defined, as when chapter1.scm is loaded at the REPL before chapter2.scm.
+For Neovim 0.11 or later, with `mechanics` on your `PATH`, in `init.lua`:
 
 ```lua
 vim.lsp.config('mechanics', {

@@ -423,6 +423,16 @@ help, completion and formatting worked, and `Ctrl-]` opened the
 read-only copy of scmutils' Lagrangian.scm, which the server serves too.
 It exits 0.25 s after Neovim quits, and 11 ms after its input closes.
 
+What the other .scm files of the workspace define counts as defined (the
+client's folders, up to 500 files, 5 MB and 6 levels, or the folder of
+each file opened). Here a path's key is the path without a final /, and
+paths are joined with /. With scmutils' tree as the workspace (386 files,
+4 MB), the first diagnostics of a file in it come 0.54 s after it is
+opened (Windows: 0.4 s), and a change to 500 lines with a hover is
+answered in 19 ms meanwhile and after. Neovim 0.12.3 registers the
+watcher: a definition changed on disk in chapter1.scm changed
+chapter2.scm's diagnostics 138 ms later.
+
 ## Tests
 
 `make check` (seconds): `tests/macos.scm` (compiled code in both views,
