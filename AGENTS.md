@@ -27,9 +27,13 @@ output: `build/test`.
   plus `settings.scm`; `src/graphics`, `src/repl` (the line editor,
   `line-edit.scm`; `names.scm` finds what each name is, `styles.scm`
   how a style looks, `screen.scm` records the session and shows it again
-  when the styles change), `src/bands` this port's parts.
+  when the styles change; `ide.scm` what the editors' servers ask, with
+  `ide-system.scm` this system's part of it; `lsp.scm` the language
+  server, `--lsp`, with `ide-check.scm`, its reader and static check),
+  `src/bands` this port's parts.
 - `tests/run.sh` drives the tests; `tests/macos.scm` holds this port's
-  checks, `tests/names.scm` the colours of names.
+  checks, `tests/names.scm` the colours of names, `tests/editors.py` and
+  `tests/lsp.py` what editors get.
 
 ## Invariants that are easy to break
 
@@ -61,6 +65,11 @@ output: `build/test`.
   characters that are not ASCII ("My Projects/año θ"). Quote every
   absolute path in a recipe or script; the checks run the program from
   "my dé θ".
+- **Shared files**: `src/repl/ide.scm`, `ide-check.scm` and `lsp.scm`,
+  and `tests/lsp.py`, are the Windows port's, byte for byte but for the
+  last sections of `lsp.scm` and `lsp.py` (paths and URIs): change them
+  there and copy them. What differs between the systems is in those
+  sections and `src/repl/ide-system.scm`.
 - Band code that is loaded, not compiled into the runtime, must call
   primitives with `make-primitive-procedure`, not `ucode-primitive`.
 - **Colours of names** (`src/repl/names.scm`) come from an analysis of

@@ -13,6 +13,8 @@ of Classical Mechanics* (Sussman and Wisdom). It is one program,
   colours.
 - Scripts: `mit-scheme file.scm args...`, or a `#!/usr/bin/env mechanics`
   line.
+- Editors: SLIME, xscheme.el, Geiser, Conjure and vim-slime, and a
+  language server (`mechanics --lsp`) for Neovim and other LSP editors.
 - It passes MIT Scheme's own tests, apart from the floating-point trap
   tests (Apple's processors do not trap).
 
@@ -194,15 +196,42 @@ the inspector work, with scmutils in mechanics. `M-x run-scheme` with
 xscheme.el (`mit-scheme --emacs`), Geiser (geiser-mit), cmuscheme and
 `M-x shell` (the line editor stays off under Emacs), and Neovim's
 Conjure work too; vim-slime sends to Scheme in a terminal.
-`tests/editors.py` checks what each gets.
+`tests/editors.py` checks what each gets, and `tests/lsp.py` what LSP
+clients get.
+
+### Neovim (and other LSP editors)
+
+`mechanics --lsp` (or `mit-scheme --lsp`, without scmutils) serves LSP on
+stdin and stdout. It reads your files and never runs them: it reports
+reader errors, names that are not defined, and calls with the wrong number
+of arguments (`velocities takes 1 argument; 2 given`), and offers
+completion, hover, signature help, go to definition (into scmutils' and
+the runtime's sources too, read-only copies in
+`~/Library/Caches/MIT-Scheme`), symbols, references, rename and
+indentation. For Neovim 0.11 or later, with `mechanics` on your `PATH`,
+in `init.lua`:
+
+```lua
+vim.lsp.config('mechanics', {
+  cmd = { 'mechanics', '--lsp' },
+  filetypes = { 'scheme' },
+  root_markers = { '.git' },
+})
+vim.lsp.enable('mechanics')
+```
+
+Then `K` shows what a name is, `Ctrl-]` goes to its definition, `grr` lists
+its references, `grn` renames it, `gq` indents, and `Ctrl-X Ctrl-O`
+completes.
 
 ## What is in this repository
 
     Makefile       the build
     src/           the sources: MIT/GNU Scheme 12.1's microcode (C),
                    runtime, compiler, sf, cref, sos and libraries; scmutils;
-                   and this port's graphics/, repl/ (the line editor) and
-                   bands/ (what goes into each saved Scheme world)
+                   and this port's graphics/, repl/ (the line editor and the
+                   editors' servers) and bands/ (what goes into each saved
+                   Scheme world)
     tests/         MIT Scheme's tests and this port's
     build/         everything the build makes (not in git)
 

@@ -379,6 +379,50 @@ in Terminal.app) or Menlo, every raised and lowered character is drawn,
 from the font, Menlo, Courier New (ᵝ ᵞ ᵟ ᵠ ᵡ ᵦ ᵧ ᵨ ᵩ ᵪ) or the system
 font (ₕ ₖ ₗ ₘ ₙ ₚ ₛ ₜ, 0.3 to 1 cell wide), none wider than a cell.
 
+## The editors' servers
+
+`src/repl/ide.scm` (what SLIME, SLY and the language server ask:
+definitions, arglists, documentation, completions), `ide-check.scm` (a
+reader of its own and a static check) and `lsp.scm` (the language
+server, `--lsp`) are the Windows port's, byte for byte but for the last
+section of `lsp.scm`: here a path in a URI is as it is, with / only, and
+two paths are the same only if equal. `ide-system.scm` is this port's:
+
+- The runtime's sources and scmutils' come from the program: the
+  runtime's 271 files are built into it beside scmutils', as runtime/...
+  (3.6 MB of text, 3.8 MB in the archive, 4.1% of the program), read with
+  `embedded-file`. Windows reads runtime-sources.fasl and
+  scmutils-sources.fasl from its library folder, which this port lacks.
+- A definition in them is shown in a copy written, read-only, when it is
+  asked for, in ~/Library/Caches/MIT-Scheme/sources/{runtime,scmutils}.
+- File names are as they are (`ide-true-name`; Windows writes each part
+  in its directory's case).
+
+The first search of all the library's sources takes 0.7 s in mechanics,
+0.4 s in mit-scheme (Windows: 0.6 s); one in a compiled procedure's own
+file 0.2 s. Outside those files, two things differ from Windows. The
+band writes its banner before the runtime reads its options (Windows
+reads them first), so the microcode sets batch mode for `--lsp`, which
+it passes on to the runtime (option.c). And ide-check.scm takes
+`edit-distance` and `names-phrase` from `(runtime command-line)`, where
+the Windows port's REPL has them: here the line editor puts its own
+there.
+
+A change to a file of 500 lines is checked and answered in 9 ms (31 ms
+on Windows). The diagnostics come 157 to 162 ms after the last change,
+once for a burst of changes, and a request meanwhile is answered in 2
+ms. The server waits for input with a timer because Windows'
+`sleep-current-thread` sleeps 60 ms at the least; here a 1 ms sleep takes
+1 or 2 ms, and the timer does as well.
+
+Neovim 0.12.3, headless, with the README's configuration and nothing
+else (`--clean`, XDG folders and HOME of its own): the server was
+attached in 43 ms, with UTF-32 positions; the diagnostics came at 58 ms
+(velocities' arity, squar's "did you mean square?"); hover, signature
+help, completion and formatting worked, and `Ctrl-]` opened the
+read-only copy of scmutils' Lagrangian.scm, which the server serves too.
+It exits 0.25 s after Neovim quits, and 11 ms after its input closes.
+
 ## Tests
 
 `make check` (seconds): `tests/macos.scm` (compiled code in both views,
