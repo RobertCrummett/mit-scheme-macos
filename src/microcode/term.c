@@ -101,8 +101,9 @@ attempt_termination_backout (int code)
 }
 
 /* The style of the farewell line at exit: an escape sequence from the
-   REPL (its "note" style, grey), or "" for plain text.  */
-static char farewell_style [64];
+   REPL (its "note" style, grey), or "" for plain text; one too long for
+   it, as a style of many colours could be, leaves it plain.  */
+static char farewell_style [128];
 
 DEFINE_PRIMITIVE ("SET-FAREWELL-STYLE!", Prim_set_farewell_style, 1, 1,
   "Show the line printed at exit in STYLE, an escape sequence, or plain if #F.")

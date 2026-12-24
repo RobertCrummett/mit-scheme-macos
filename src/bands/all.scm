@@ -9,6 +9,7 @@
 	    ordered-vector rb-tree regular-expression sos stepper subprocess
 	    synchronous-subprocess wt-tree))
 
+(cf "styles")
 (cf "line-edit")
 (cf "names")
 (cf "device")

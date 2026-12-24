@@ -214,6 +214,18 @@ settings file's procedure NAME on a copy of the settings last applied,
 and applies the copy, at once; when the file changes, its settings
 replace them all again.
 
+**Colours.** `src/repl/styles.scm` makes a style's escape sequence: a
+colour in hexadecimal is sent as 24-bit colour, or as the nearest of
+the 256 or of the sixteen, by the terminal's colour depth. That is
+guessed from COLORTERM (`truecolor` or `24bit`), then TERM_PROGRAM:
+Terminal.app 2.15 (macOS 26, TERM_PROGRAM_VERSION 470.2 here) takes
+24-bit colour and sets COLORTERM=truecolor itself; earlier versions
+take 256 colours. iTerm2 3 and WezTerm take 24 bits (and set COLORTERM).
+Then TERM: `*-256color` is 8 bits, `*direct` 24, anything else 4.
+`(color-depth N)` overrides the guess. The microcode keeps the note
+style for the farewell at exit in 128 bytes, room for any style of a
+few colours.
+
 **Mathematics in Unicode.** scmutils' `display/exdisplay.scm` has a
 second table of unparsers (Greek letters, raised and lowered digits, a
 combining dot over a one-letter name, box-drawing brackets and bars),

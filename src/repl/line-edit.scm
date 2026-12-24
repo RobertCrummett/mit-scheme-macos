@@ -127,7 +127,7 @@
 	(set! pending-data '())
 	(set-farewell-style! #f))))
 
-(define (set-farewell-style! code)
+(define (set-farewell-style! code)	;the microcode has room for 127 bytes
   ((make-primitive-procedure 'set-farewell-style! 1) code))
 
 (environment-define system-global-environment 'line-editor
@@ -413,8 +413,8 @@
 ;;; by MITSCHEME_REPL_SETTINGS) is evaluated in an environment of its own that
 ;;; has the procedures `colors', `style', `keywords', `indent-body',
 ;;; `history-size', `error-levels', `show-time', `float-digits',
-;;; `math-display' and `unicode-math'.  It is read when the editor starts,
-;;; and again before a prompt whenever it has changed.  If it signals an
+;;; `math-display', `unicode-math' and `color-depth'.  It is read when the
+;;; editor starts, and again before a prompt whenever it has changed.  If it signals an
 ;;; error, that is reported in one line and the defaults are used until it
 ;;; is fixed.  (line-editor NAME ARGUMENT ...) at the prompt does what
 ;;; (NAME ARGUMENT ...) does there, for the session.
@@ -440,11 +440,6 @@
     (time bright-black)
     (restarts bright-black)))
 
-(define color-names '(black red green yellow blue magenta cyan white))
-
-(define attribute-codes
-  '((bold . 1) (dim . 2) (italic . 3) (underline . 4) (reverse . 7)))
-
 ;; The settings in force, set by apply-settings! (the defaults are in
 ;; default-settings).
 (define colors? #t)
@@ -456,8 +451,6 @@
 (define show-time-ms 2000)		;report evaluations this long, or #f
 (define float-digits #f)		;significant digits of values, or #f
 
-(define sgr-reset (string #\escape #\[ #\0 #\m))
-
 (define (style-code name)		;#f: NAME shows as plain text
   (let ((entry (assq name style-codes)))
     (cond (entry (cdr entry))
@@ -466,32 +459,10 @@
 	   (or (style-code 'definition) (style-code 'procedure)))
 	  (else #f))))
 
-;; The SGR number for a style word, or #f if it is not one.
-(define (style-word-code word)
-  (define (color s base)
-    (let ((tail (memq (string->symbol s) color-names)))
-      (and tail (+ base (- (length color-names) (length tail))))))
-  (and (symbol? word)
-       (let ((s (symbol->string word)))
-	 (cond ((assq word attribute-codes) => cdr)
-	       ((eq? word 'default) 39)
-	       ((string-prefix? "on-bright-" s) (color (string-tail s 10) 100))
-	       ((string-prefix? "on-" s) (color (string-tail s 3) 40))
-	       ((string-prefix? "bright-" s) (color (string-tail s 7) 90))
-	       (else (color s 30))))))
-
-(define (style-words->sgr words)	;#f for no words
-  (and (pair? words)
-       (string-append
-	(string #\escape) "[0"
-	(apply string-append
-	       (map (lambda (w) (string-append ";" (number->string (style-word-code w))))
-		    words))
-	"m")))
-
 (define (default-settings)
   (list (cons 'colors #t)
 	(cons 'styles default-styles)
+	(cons 'color-depth 'auto)
 	(cons 'keywords '())
 	(cons 'indent-body '())
 	(cons 'history-size 2000)
@@ -503,12 +474,15 @@
 
 (define (apply-settings! s)
   (define (get key) (cdr (assq key s)))
+  (define depth
+    (let ((depth (get 'color-depth)))
+      (if (eq? depth 'auto) (terminal-color-depth) depth)))
   (set! colors? (and (get 'colors) (not (env-value "NO_COLOR"))))
   ;; Without colours only the parenthesis match (reverse video) is kept.
   (set! style-codes
 	(filter-map (lambda (entry)
 		      (and (or colors? (eq? (car entry) 'paren-match))
-			   (let ((code (style-words->sgr (cdr entry))))
+			   (let ((code (style-words->sgr (cdr entry) depth)))
 			     (and code (cons (car entry) code)))))
 		    (get 'styles)))
   (set! extra-keywords (get 'keywords))
@@ -555,7 +529,7 @@
 	(if (not (assq name default-styles)) (error "Unknown style name:" name))
 	(if (not (list? words)) (error "A style is a list of words, not" words))
 	(for-each (lambda (w)
-		    (if (not (style-word-code w)) (error "Unknown style word:" w)))
+		    (if (not (style-word-code w 24)) (error "Unknown style word:" w)))
 		  words)
 	(put! 'styles (cons (cons name words) (del-assq name (get 'styles))))))
     (environment-define env 'keywords
@@ -565,6 +539,8 @@
       (lambda names
 	(put! 'indent-body (append (get 'indent-body) (map name->string names)))))
     (setting! 'colors boolean? "#t or #f")
+    (setting! 'color-depth (lambda (x) (memv x '(auto 4 8 24)))
+	      "'auto, 24, 8 or 4 (bits)")
     (setting! 'error-levels boolean? "#t or #f")
     (setting! 'math-display boolean? "#t or #f")
     (setting! 'unicode-math boolean? "#t or #f")
@@ -605,8 +581,8 @@
     unspecific))
 
 (define setting-names
-  '(style colors keywords indent-body error-levels math-display unicode-math
-    history-size show-time float-digits))
+  '(style colors color-depth keywords indent-body error-levels math-display
+    unicode-math history-size show-time float-digits))
 
 (define (use-settings! s)
   (set! settings s)

@@ -126,9 +126,13 @@ mean`, the farewell at exit), apart from values and what programs write; `time` 
 others are `prompt`, `keyword`, `procedure`, `definition` (a name
 where it is defined; none unless set), `string`, `number`,
 `quoted`, `comment`, `paren-match`, `hint`, `value` and `error`. A
-style's words are colours (black red green yellow blue magenta cyan
-white, also as bright-red, on-red, on-bright-red) and bold, dim,
-italic, underline and reverse.
+style's words are colours and bold, dim, italic, underline and
+reverse. A colour is one of the terminal's own (black red green yellow
+blue magenta cyan white, also as bright-red, on-red, on-bright-red) or
+any at all, as `"#ff8800"` or `"#f80"`, or `"on-#ff8800"` behind the
+text. A terminal with fewer colours gets the nearest it has; if Scheme
+misjudges the terminal, `(color-depth 24)`, 8 (256 colours) or 4
+(sixteen) says what it takes.
 
 The same can be tried at the prompt, for the session, with
 `line-editor` and the setting's name, as `(line-editor 'style

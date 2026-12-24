@@ -25,8 +25,8 @@ output: `build/test`.
   `src/runtime`, `src/compiler`, `src/sf`, `src/cref`, `src/sos`,
   `src/libraries` MIT's Scheme sources; `src/scmutils` MIT's scmutils
   plus `settings.scm`; `src/graphics`, `src/repl` (the line editor,
-  `line-edit.scm`; `names.scm` finds what each name is), `src/bands`
-  this port's parts.
+  `line-edit.scm`; `names.scm` finds what each name is, `styles.scm`
+  how a style looks), `src/bands` this port's parts.
 - `tests/run.sh` drives the tests; `tests/macos.scm` holds this port's
   checks, `tests/names.scm` the colours of names.
 

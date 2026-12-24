@@ -17,6 +17,9 @@ def start(program, **env):
     pid, fd = pty.fork()
     if pid == 0:
         os.environ["TERM"] = "xterm-256color"
+        # Not the colour depth of the terminal the tests run in.
+        for name in ["COLORTERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION"]:
+            os.environ.pop(name, None)
         os.environ.update(env)
         os.execv(program, [program, "--no-init-file"])
     seen = everything = b""
@@ -266,6 +269,38 @@ before = colours("(cdr '(1 2))", r"\(cdr '\(1 2\)\)$", rb"Value")
 if re.search(rb"\x1b\[0;", before[before.rindex(b"\x1b[?25l"):]):
     sys.exit("colours after (line-editor 'colors #f): %r" % before[-200:])
 finish()
+
+# A style's colours can be given in hexadecimal, before and behind; a
+# terminal with sixteen colours (color-depth 4) is given the nearest.
+start(mit_scheme, COLORTERM="truecolor")
+colours("(line-editor 'style 'procedure '(bold \"#ff8800\" \"on-#123\"))", r"\({1}line-editor")
+colours("(car '(1 2))", r"\({1;38;2;255;136;0;48;2;17;34;51}car", rb";Value")
+send("(line-editor 'style 'procedure '(\"#ff88\"))\r")
+expect(rb'Unknown style word: "#ff88"')
+colours("(line-editor 'color-depth 4)", r"\(")
+colours("(line-editor 'style 'procedure '(\"#ff1010\"))", r"\(")
+colours("(line-editor 'style 'number '(\"on-#0000e0\"))", r"\(")
+colours("(car '(1 2))", r"\({91}car({} | ){36}'{}\({44}1", rb";Value")
+# A note style of many words (65 bytes) is still the farewell's.
+colours("(line-editor 'color-depth 24)", r"\(")
+colours("(line-editor 'style 'note '(bold dim italic underline reverse \"#fff\" \"on-#fff\" \"#eee\"))", r"\(")
+finish()
+long_note = rb"\x1b\[0;1;2;3;4;7;38;2;255;255;255;48;2;255;255;255;38;2;238;238;238m"
+if not re.search(long_note + rb"[^\x1b\r\n]+" + RESET + rb"\r\n$", everything):
+    sys.exit("the farewell, in a long style: %r" % everything[-120:])
+
+# The colour depth is guessed from COLORTERM, TERM_PROGRAM (Terminal.app
+# from 2.15, iTerm2, WezTerm) and TERM.
+with open("hex-settings.scm", "w") as f:
+    f.write("(style 'procedure '(\"#ff8800\"))\n")
+for env, code in [({}, "38;5;208"),
+                  ({"COLORTERM": "truecolor"}, "38;2;255;136;0"),
+                  ({"TERM_PROGRAM": "Apple_Terminal", "TERM_PROGRAM_VERSION": "470.2"}, "38;2;255;136;0"),
+                  ({"TERM_PROGRAM": "Apple_Terminal", "TERM_PROGRAM_VERSION": "455"}, "38;5;208"),
+                  ({"TERM": "xterm"}, "33")]:
+    start(mit_scheme, MITSCHEME_REPL_SETTINGS=os.path.abspath("hex-settings.scm"), **env)
+    colours("(car '(1 2))", r"\({%s}car" % code, rb";Value")
+    finish()
 
 # NO_COLOR: no grey, in the banner either.
 start(mit_scheme, NO_COLOR="1")
