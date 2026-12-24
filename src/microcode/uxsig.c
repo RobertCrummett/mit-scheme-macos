@@ -439,18 +439,14 @@ ctty_echoes_p (void)
 
 /* macOS port: the echo goes to the output, so not where that is a pipe
    or a file (Neovim's Conjure would show the bell as a line of output),
-   but for xscheme.el (--emacs), which beeps on it.  */
-static bool
-echo_interrupt_p (void)
-{
-  return ((!ctty_echoes_p ())
-	  && (option_emacs_subprocess || (isatty (STDOUT_FILENO))));
-}
+   but for xscheme.el (--emacs), which beeps on it.  Decided at start-up
+   (UX_initialize_signals): isatty is not async-signal-safe.  */
+static bool output_takes_echo;
 
 static
 DEFUN_STD_HANDLER (sighnd_control_g,
 {
-  if (echo_interrupt_p ())
+  if (output_takes_echo && (!ctty_echoes_p ()))
     echo_keyboard_interrupt ((OS_ctty_int_char ()), ALERT_CHAR);
   tty_set_next_interrupt_char (CONTROL_G_INTERRUPT_CHAR);
 })
@@ -722,6 +718,7 @@ UX_initialize_signals (void)
   subprocess_death_hook = 0;
   initialize_signal_descriptors ();
   initialize_signal_debugging ();
+  output_takes_echo = (option_emacs_subprocess || (isatty (STDOUT_FILENO)));
   bind_handler (SIGINT,		sighnd_control_g);
   bind_handler (SIGFPE,		sighnd_fpe);
   bind_handler (SIGALRM,	sighnd_timer);
