@@ -159,7 +159,10 @@ and down the stack, l shows the expression, c the bindings, h a summary
 of the stack, e opens a REPL in the frame's environment (Ctrl-C then U
 comes back), ? lists the rest and q quits. Its expressions are coloured
 as input is, its own words are grey, and the `<!>` that marks the part
-being evaluated is in the `debug-mark` style.
+being evaluated is in the `debug-mark` style. In `mechanics` it shows
+ups, downs, literal numbers and functions as the REPL writes them,
+`(up t (up r phi) ...)`, but not simplified; v's value is written as at
+the REPL.
 
 The history is in `~/.mit-scheme/repl-history`. `NO_COLOR=1` turns colours off, and
 `MITSCHEME_PLAIN_REPL=1` the editor. A file `~/.scheme.init` is loaded

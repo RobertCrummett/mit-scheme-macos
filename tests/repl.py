@@ -678,9 +678,10 @@ for env, code in [({}, "38;5;208"),
 # on: its prompt and its own words are notes, expressions are coloured as
 # input is, the <!> that marks the subexpression being executed is in the
 # debug-mark style, #[...] objects are plain, the arguments are data, ?'s
-# letters are keywords, c colours a procedure's name, and the hint after
-# e names the console's keys.  Its output is recorded with the names of
-# its styles, so new styles show it again.
+# letters are keywords, c colours a procedure's name, v writes its value
+# as the REPL does, and the hint after e names the console's keys.  Its
+# output is recorded with the names of its styles, so new styles show it
+# again.
 with open("levels-settings.scm", "w") as f:
     f.write("(error-levels #t)\n")
 
@@ -703,6 +704,8 @@ debug_session()
 for keys, word in [("l", "let"), ("c", "bindings"), ("p", "bindings"), ("o", "named-lambda"),
                    ("h", "Procedure-name"), ("i", "has been called"), ("?", "return FROM")]:
     command(keys, word)
+command("v", "xpression", None)
+send("(list \"s\" x 'k 1.5)\r"); expect(rb";Value"); expect(rb"debug> ")
 command("e", "return to the debugger", rb"\]=> ")
 command("x\r", ";Value", None)
 prompt()
@@ -726,6 +729,7 @@ for pattern in [r"\n{90}There are \d+ subproblems on the stack\.\n",
                 r"\n\d+ +{90};compiled code\n",
                 r"\n{90}3 debug> ({})?i\n{1;31}The procedure #\[compiled-procedure",
                 r"\n   {1;34}U{}   {90}move \(Up\) to the next subproblem \(earlier in time\)\n",
+                r'\n{90};Value:( {}|{} )\("s" \(1 2\) k 1\.5\)\n',
                 r"\n{90};Type Ctrl-C then U to return to the debugger\.\n",
                 r"\n{90};Up!\n"]:
     screen(pattern)
@@ -737,6 +741,37 @@ screen(r"\n    \({1;34}let{} \(\(a {7}<!>{}\)\)\n")
 screen(r"\(marked by {7}<!>{36}\):\n")
 screen(r"{1;31}<!>", False)
 screen(r"{90}(Subproblem|3 debug|There are)", False)
+finish()
+
+# In mechanics the debugger shows scmutils' objects as the REPL writes
+# them, not simplified: here an up of literal numbers, as an argument (on
+# one line), a binding's value and a constant in the expression.  v's
+# value is written, and simplified, as at the REPL.
+start(sys.argv[1], MITSCHEME_REPL_SETTINGS=os.path.abspath("levels-settings.scm"))
+prompt()
+command("(define ((L-free-rectangular m) local)"
+        " (let ((vx (velocities local 0)) (vy (velocities local 1)))"
+        " (* 1/2 m (+ (square vx) (square vy)))))\r", "|#", rb"\]=> ")
+command("(define (L-free-polar m) (compose (L-free-rectangular m) (F->C p->r)))\r",
+        "|#", rb"\]=> ")
+command("((L-free-polar 'm) (up 't (up 'r 'phi) (up 'rdot 'phidot)))\r",
+        "restart 1", rb"error> ")
+command("(debug)\r", "for commands")
+for keys, word in [("u", "reductions"), ("c", "bindings"), ("h", "Procedure-name")]:
+    command(keys, word)
+command("v", "xpression", None)
+send("local\r"); expect(rb"\|#"); expect(rb"debug> ")
+command("q", "No return value", None)
+prompt()
+for pattern in [r"\n{90}Expression \(from stack\):\n    \(#\[compiled-procedure [^\n]*\]\n"
+                r"     \({1}up{} t\n         \({1}up{} \({1}\*{} \({1}\+{} r \.\.\.\) \({1}cos{} \.\.\.\)\)",
+                r"\n{90} applied to: {}\(\({36}up{} {36}t{} \({36}up{} \({36}\*{} \({36}\+{} {36}r{} "
+                r"\({36}\*{} {33}0{} {36}rdot{}\)\)[^\n]*\n{90}The execution history",
+                r"\nlocal = \(up t \(up \(\* \(\+ r \(\* 0 rdot\)\) \(cos \(\+ phi \(\* 0 phidot\)\)\)\)",
+                r"\n{90}#\|\n\(up\n t\n \(up \(\* r \(cos phi\)\) \(\* r \(sin phi\)\)\)\n"]:
+    screen(pattern)
+screen(r"\*number\*", False)
+screen(r"#\(t", False)
 finish()
 
 # The debugger is plain with NO_COLOR, with the editor off, and when the

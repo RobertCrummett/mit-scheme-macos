@@ -240,6 +240,17 @@ data as if quoted, makes `#[...]` objects plain and the `<!>` mark
 asks what to do, and U goes up a level: the hint after `e` says so (C-c
 C-u under Emacs).
 
+What the debugger writes of a value (a binding's, an argument, a
+constant in an expression) goes through `debugger:object-form`
+(`dbgcmd.scm`), also the Windows port's. scmutils sets it, in
+`custom-repl.scm`, to show its objects as the REPL writes them but
+without simplifying, which can be slow or fail in the middle of an
+error: an up as `(up ...)`, a literal number as its expression, a
+literal function by its name. An object it fails on is shown as it
+was, and the debugger still cuts lines at the window's width. Plain
+`mit-scheme` sets nothing. `v` writes its value through the REPL's
+writer, so in `mechanics` simplified, in `#| |#`.
+
 **Settings at the prompt.** `(line-editor NAME ARGUMENT ...)` calls the
 settings file's procedure NAME on a copy of the settings last applied,
 and applies the copy, at once; when the file changes, its settings
