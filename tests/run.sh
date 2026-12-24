@@ -63,6 +63,17 @@ else
   tail -20 "$work/lsp.log"
 fi
 
+echo "== editors: what Neovim's Conjure shows (tests/conjure.py)"
+mkdir "$work/conjure"
+if python3 -I "$root/tests/conjure.py" "$work/conjure" "$bin/mit-scheme" "$bin/mechanics" \
+     > "$work/conjure.log" 2>&1
+then
+  tail -1 "$work/conjure.log"
+else
+  status=1
+  tail -20 "$work/conjure.log"
+fi
+
 echo "== scripts"
 s=$work/scripts
 mkdir "$s"

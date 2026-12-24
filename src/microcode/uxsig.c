@@ -437,10 +437,20 @@ ctty_echoes_p (void)
 	  && (((s . c_lflag) & ECHO) != 0));
 }
 
+/* macOS port: the echo goes to the output, so not where that is a pipe
+   or a file (Neovim's Conjure would show the bell as a line of output),
+   but for xscheme.el (--emacs), which beeps on it.  */
+static bool
+echo_interrupt_p (void)
+{
+  return ((!ctty_echoes_p ())
+	  && (option_emacs_subprocess || (isatty (STDOUT_FILENO))));
+}
+
 static
 DEFUN_STD_HANDLER (sighnd_control_g,
 {
-  if (!ctty_echoes_p ())
+  if (echo_interrupt_p ())
     echo_keyboard_interrupt ((OS_ctty_int_char ()), ALERT_CHAR);
   tty_set_next_interrupt_char (CONTROL_G_INTERRUPT_CHAR);
 })
