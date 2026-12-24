@@ -52,6 +52,17 @@ else
   tail -20 "$work/editors.log"
 fi
 
+echo "== editors: the language server, --lsp (tests/lsp.py)"
+mkdir "$work/lsp"
+if python3 -I "$root/tests/lsp.py" "$work/lsp" "$bin/mit-scheme" "$bin/mechanics" \
+     > "$work/lsp.log" 2>&1
+then
+  tail -2 "$work/lsp.log"
+else
+  status=1
+  tail -20 "$work/lsp.log"
+fi
+
 echo "== scripts"
 s=$work/scripts
 mkdir "$s"
