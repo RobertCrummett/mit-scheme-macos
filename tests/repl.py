@@ -2,7 +2,7 @@
 # colours, the history, Unicode, scmutils' printer and its mathematics,
 # and a file name that is not ASCII.  Run in a scratch folder as
 #   python3 tests/repl.py build/mechanics
-import codecs, fcntl, os, pty, re, select, struct, sys, termios, time, unicodedata
+import codecs, fcntl, os, pty, re, select, struct, subprocess, sys, termios, time, unicodedata
 
 with open("é.scm", "w", encoding="utf-8") as f:
     f.write('(define from-file "é")\n')
@@ -221,6 +221,11 @@ def finish():
             if not data:
                 break
             take(data)
+    else:
+        os.kill(pid, 9)
+        os.waitpid(pid, 0)
+        sys.exit("(exit) did not end the program, after:\n%s"
+                 % everything[-600:].decode(errors="replace"))
     code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
     if code:
         sys.exit("exit code %d" % code)
@@ -644,6 +649,101 @@ for env, code in [({}, "38;5;208"),
     start(mit_scheme, MITSCHEME_REPL_SETTINGS=os.path.abspath("hex-settings.scm"), **env)
     colours("(car '(1 2))", r"\({%s}car" % code, rb";Value")
     finish()
+
+# The debugger, after an error in a let of the user's, with error levels
+# on: its prompt and its own words are notes, expressions are coloured as
+# input is, the <!> that marks the subexpression being executed is in the
+# debug-mark style, #[...] objects are plain, the arguments are data, ?'s
+# letters are keywords, c colours a procedure's name, and the hint after
+# e names the console's keys.  Its output is recorded with the names of
+# its styles, so new styles show it again.
+with open("levels-settings.scm", "w") as f:
+    f.write("(error-levels #t)\n")
+
+def command(keys, word, then=rb"debug> "):
+    # Once the debugger reads keys, type KEYS; wait for WORD, then THEN.
+    idle(0.1)
+    send(keys); expect(re.escape(word).encode())
+    if then:
+        expect(then)
+
+def debug_session(**env):
+    start(mit_scheme, MITSCHEME_REPL_SETTINGS=os.path.abspath("levels-settings.scm"), **env)
+    prompt()
+    command("(define (f x) (let ((g car)) (let ((a (g x 1))) a)))\r", ";Value", rb"\]=> ")
+    command("(f '(1 2))\r", "restart 1", rb"error> ")
+    command("(debug)\r", "for commands")
+    command("u", "reductions")
+
+debug_session()
+for keys, word in [("l", "let"), ("c", "bindings"), ("p", "bindings"), ("o", "named-lambda"),
+                   ("h", "Procedure-name"), ("i", "has been called"), ("?", "return FROM")]:
+    command(keys, word)
+command("e", "return to the debugger", rb"\]=> ")
+command("x\r", ";Value", None)
+prompt()
+idle(0.2); send("\x03"); expect(rb"Interrupt option"); send("u"); expect(rb"Up!"); expect(rb"debug> ")
+command("q", "Unspecified", None)
+prompt()
+for pattern in [r"\n{90}There are \d+ subproblems on the stack\.\n",
+                r"\n    \(#\[compiled-procedure [^{\n]*\] {36}'{}\({33}1{} {33}2{}\) {33}1{}\)\n",
+                r"\n{90}You are now in the debugger\.  Type q to quit, \? for commands\.\n",
+                r"\n{90}3 debug> ({})?u\n{90}Subproblem level: 1\n",
+                r"\n{90}Expression \(from stack\):\n    \({1;34}let{} \(\(a {1;31}<!>{}\)\)\n      a\)\n",
+                r"\n{90} subproblem being executed \(marked by {1;31}<!>{90}\):\n    \(g x {33}1{}\)\n",
+                r"\n{90}Environment created by a {1;34}LET{90} special form\n",
+                r"\n{90} applied to: {}\(#\[compiled-procedure [^{\n]*\]\)\n",
+                r"\n{90}3 debug> ({})?l\n\({1;34}let{} \(\(a \(g x {33}1{}\)\)\)\n  a\)\n",
+                r"\n{1}g{} = #\[compiled-procedure ",
+                r"\n{90}Environment created by the procedure: {1}F\n",
+                r"\nx = \(1 2\)\n",
+                r"\n{90}3 debug> ({})?o\n\({1;34}named-lambda{} \({1}f{} x\)\n",
+                r"\n{90}SL#  Procedure-name          Expression\n",
+                r"\n\d+ +{90};compiled code\n",
+                r"\n{90}3 debug> ({})?i\n{1;31}The procedure #\[compiled-procedure",
+                r"\n   {1;34}U{}   {90}move \(Up\) to the next subproblem \(earlier in time\)\n",
+                r"\n{90};Type Ctrl-C then U to return to the debugger\.\n",
+                r"\n{90};Up!\n"]:
+    screen(pattern)
+screen(r"C-c C-u", False)
+colours("(line-editor 'style 'debug-mark '(reverse))", r"\(", rb"Unspecified")
+colours("(line-editor 'style 'note '(cyan))", r"\(", rb"Unspecified")
+screen(r"\n{36}3 debug> ({})?u\n{36}Subproblem level: 1\n")
+screen(r"\n    \({1;34}let{} \(\(a {7}<!>{}\)\)\n")
+screen(r"\(marked by {7}<!>{36}\):\n")
+screen(r"{1;31}<!>", False)
+screen(r"{90}(Subproblem|3 debug|There are)", False)
+finish()
+
+# The debugger is plain with NO_COLOR, with the editor off, and when the
+# input and output are not a terminal.
+debug_session(NO_COLOR="1")
+command("h", "Procedure-name")
+command("q", "Unspecified", None)
+prompt()
+finish()
+together("3 debug> u", "Subproblem level: 1", "Expression (from stack):", "    (let ((a <!>))")
+if re.search(rb"\x1b\[0;[0-9]", everything):
+    sys.exit("colours in the debugger with NO_COLOR")
+start(mit_scheme, MITSCHEME_REPL_SETTINGS=os.path.abspath("levels-settings.scm"))
+prompt()
+command("(line-editor #f)\r", "Value", rb"\]=> ")
+mark = len(everything)
+command("(car 1)\r", "restart 1", rb"error> ")
+command("(debug)\r", "for commands")
+command("u", "Subproblem level")
+command("q", "error> ", None)
+finish()
+if b"\x1b[" in everything[mark:]:
+    sys.exit("escapes in the debugger with the editor off: %r" % everything[mark:mark + 300])
+with open("piped-settings.scm", "w") as f:
+    f.write("(colors #t)\n")
+piped = subprocess.run([mit_scheme, "--no-init-file"], capture_output=True, timeout=60,
+                       input=b'(display "piped")\n(squar 2)\n(debug)\nuhq(exit)\n',
+                       env=dict(os.environ, MITSCHEME_REPL_SETTINGS=os.path.abspath("piped-settings.scm")))
+out = piped.stdout + piped.stderr
+if b"piped" not in out or b"debug> u\nSubproblem level: 1" not in out or b"\x1b" in out:
+    sys.exit("the debugger, piped: %r" % out[-600:])
 
 # NO_COLOR: no grey, in the banner either.
 start(mit_scheme, NO_COLOR="1")

@@ -230,6 +230,16 @@ Restricting the analysis to the top-level form around the cursor would
 not help: such an input is one form. The rare long pause (300 ms in the
 122-line form) is a garbage collection.
 
+**The debugger** writes through `write-styled` and
+`call-with-styled-output` (`runtime/usrint.scm`), the Windows port's
+changes to `debug.scm`, `dbgcmd.scm` and `dbgutl.scm`: code (the
+subproblem's expression, `l`, `o`, `h`), data (what a procedure was
+applied to), or a style by name. The editor colours code as input and
+data as if quoted, makes `#[...]` objects plain and the `<!>` mark
+`debug-mark`; its own words and the `3 debug>` prompt are notes. Ctrl-C
+asks what to do, and U goes up a level: the hint after `e` says so (C-c
+C-u under Emacs).
+
 **Settings at the prompt.** `(line-editor NAME ARGUMENT ...)` calls the
 settings file's procedure NAME on a copy of the settings last applied,
 and applies the copy, at once; when the file changes, its settings

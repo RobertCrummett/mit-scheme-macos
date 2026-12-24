@@ -79,6 +79,12 @@ output: `build/test`.
   reached the terminal, and `recorded-rows` must wrap them as a terminal
   does; a row it cannot be sure of is never written in place.
   `tests/repl.py` has a small terminal (`Terminal`) to check the screen.
+- **Styles from the runtime**: the REPL's own words are written between
+  `(repl-note port #t)` and `(repl-note port #f)`, the debugger's inside
+  `with-note-style`, and its text through `write-styled` and
+  `call-with-styled-output` (`runtime/usrint.scm`). A port without the
+  editor's operations turns these into plain writes, so the output is
+  then exactly upstream's.
 - **A setting of the line editor** is in three places of
   `line-edit.scm`: `default-settings`, `settings-environment` (what the
   settings file calls) and `setting-names` (what `(line-editor 'NAME

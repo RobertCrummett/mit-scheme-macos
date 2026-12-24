@@ -4392,6 +4392,7 @@ USA.
 	  cmdl-interrupt/breakpoint
 	  cmdl-message/active
 	  cmdl-message/append
+	  cmdl-message/note
 	  cmdl-message/null
 	  cmdl-message/strings
 	  cmdl/base
@@ -5495,7 +5496,10 @@ USA.
 	  prompt-for-expression
 	  prompt-for-string
 	  call-with-pass-phrase
-	  with-notification)
+	  call-with-styled-output
+	  with-note-style
+	  with-notification
+	  write-styled)
   (export (runtime save/restore)
 	  repl-note)
   (export (runtime rep)

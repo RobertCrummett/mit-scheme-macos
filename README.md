@@ -128,7 +128,8 @@ mean`, the farewell at exit), apart from values and what programs write; `time` 
 (`;To continue: ...`) are the same grey, as styles of their own. The
 others are `prompt`, `keyword`, `procedure`, `definition` (a name
 where it is defined; none unless set), `string`, `number`,
-`quoted`, `comment`, `paren-match`, `hint`, `value` and `error`. A
+`quoted`, `comment`, `paren-match`, `hint`, `value`, `error` and
+`debug-mark` (the debugger's `<!>`). A
 style's words are colours and bold, dim, italic, underline and
 reverse. A colour is one of the terminal's own (black red green yellow
 blue magenta cyan white, also as bright-red, on-red, on-bright-red) or
@@ -149,6 +150,14 @@ or the window was resized, the screen and its scrollback are cleared
 and the session written out again, which clears too what the terminal
 showed before Scheme started. `(scrollback #f)` in the settings file
 never clears: then only the rows at the bottom of the screen change.
+
+With error levels on, `(debug)` after an error starts the debugger at
+the grey `3 debug>` prompt, where each key is a command: u and d go up
+and down the stack, l shows the expression, c the bindings, h a summary
+of the stack, e opens a REPL in the frame's environment (Ctrl-C then U
+comes back), ? lists the rest and q quits. Its expressions are coloured
+as input is, its own words are grey, and the `<!>` that marks the part
+being evaluated is in the `debug-mark` style.
 
 The history is in `~/.mit-scheme/repl-history`. `NO_COLOR=1` turns colours off, and
 `MITSCHEME_PLAIN_REPL=1` the editor. A file `~/.scheme.init` is loaded

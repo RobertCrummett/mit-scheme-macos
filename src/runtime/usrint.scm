@@ -298,7 +298,7 @@ USA.
 
 (define (default/debugger-message port message)
   (fresh-line port)
-  (write-string message port))
+  (with-note-style port (lambda () (write-string message port))))
 
 (define (port/debugger-presentation port thunk)
   (let ((operation (textual-port-operation port 'debugger-presentation)))
@@ -367,6 +367,38 @@ USA.
       (hook/repl-note port on?)))
 
 (define hook/repl-note #f)
+
+;;; The same for the debugger's words, written by THUNK: a port can show
+;;; them in a style of its own (the line editor's note style).
+(define (with-note-style port thunk)
+  (let ((operation (textual-port-operation port 'note-style)))
+    (if operation
+	(operation port thunk)
+	(thunk))))
+
+;;; STRING written as KIND, for the debugger.  KIND is code (Scheme text,
+;;; which the line editor colours as it colours input), datum (a value as
+;;; written, coloured as quoted data), or the name of one of the line
+;;; editor's styles.  Plain where a port has no styles.
+(define (write-styled string kind port)
+  (let ((operation (textual-port-operation port 'write-styled)))
+    (if operation
+	(operation port string kind)
+	(write-string string port))))
+
+;;; What PROCEDURE writes to the port it is given, written to PORT as KIND.
+;;; Where PORT has no styles, PROCEDURE writes to PORT itself; otherwise
+;;; to a string, pretty-printed as wide as PORT.
+(define (call-with-styled-output port kind procedure)
+  (if (textual-port-operation port 'write-styled)
+      (write-styled (call-with-output-string
+		      (lambda (string-port)
+			(parameterize ((param:pp-forced-x-size
+					(output-port/x-size port)))
+			  (procedure string-port))))
+		    kind
+		    port)
+      (procedure port)))
 
 (define (port/set-default-directory port directory)
   (let ((operation (textual-port-operation port 'set-default-directory)))
