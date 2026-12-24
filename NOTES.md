@@ -433,13 +433,45 @@ answered in 19 ms meanwhile and after. Neovim 0.12.3 registers the
 watcher: a definition changed on disk in chapter1.scm changed
 chapter2.scm's diagnostics 138 ms later.
 
+## Editors on pipes
+
+Conjure (Neovim) reads the REPL through pipes. There mechanics writes
+a value as MIT's printer does, `;Value: (* 2 x)`, simplified as at the
+terminal, and once geiser-mit is loaded it gives that package an eval
+that simplifies, a (user) that is the REPL's environment, and arglists
+from the sources (`ide-arglist`); in these `custom-repl.scm` is the
+Windows port's. Conjure interrupts with
+SIGINT, which stops the computation here (`;Quit!`, the REPL at its top
+level; Windows needs C-c on a line of its own, as SIGINT ends the
+process there). But upstream's handler echoed it, where the terminal
+does not echo (Neovim's raw terminal, or none), as a bell written to the
+output, which Conjure logged as a line, `; (out) ^G`. The bell now goes
+only to a terminal, and to xscheme.el (`--emacs`), which beeps on it
+(`uxsig.c`).
+
+Conjure f01c944 (December 2026) in headless Neovim 0.12.3, as the
+README sets it: values, output, an error and back, loading a file and
+the interrupt work, `;Quit!` within 0.1 s of `<localleader>ei`, and
+the same process goes on. Without the README's Lua lines, the first
+evaluation's result (its virtual text) was the banner's last line, the
+banner was logged in two pieces split in a line, and of eight forms in
+one evaluation four were logged as output (`; (out) ;Value: 6`).
+
+Emacs runs Geiser on a pty, as comint does on macOS, with echo off.
+Geiser's requests get the answers they get on pipes; its REPL buffer
+shows values as Terminal does, `#| 5 |#`, or `#|`, `(* 3 (expt y 2))`
+and `|#` on lines of their own, with no escape sequences, and C-c C-c
+gives `^G` before `;Quit!`, as upstream on Linux.
+
 ## Tests
 
 `make check` (seconds): `tests/macos.scm` (compiled code in both views,
 the built-in files, names that are not ASCII, scmutils, graphics),
 `tests/repl.py` (the REPL in a pseudo-terminal), `tests/editors.py`
 (what SLIME gets over SWANK from `src/runtime/swank.scm`, and xscheme.el,
-pipes and Emacs's comint), scripts and each message above
+pipes and Emacs's comint), `tests/lsp.py` (an LSP client),
+`tests/conjure.py` and `tests/geiser.py` (Conjure's and geiser-mit's
+reads and requests), scripts and each message above
 (`tests/run.sh`). `make test` adds MIT Scheme's tests, run on a copy in
 `build/test`: 95 of 96 test files pass. `microcode/test-flonum-except`
 fails its trap cases because Apple's cores do not trap on

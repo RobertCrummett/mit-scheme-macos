@@ -32,8 +32,9 @@ output: `build/test`.
   server, `--lsp`, with `ide-check.scm`, its reader and static check),
   `src/bands` this port's parts.
 - `tests/run.sh` drives the tests; `tests/macos.scm` holds this port's
-  checks, `tests/names.scm` the colours of names, `tests/editors.py` and
-  `tests/lsp.py` what editors get.
+  checks, `tests/names.scm` the colours of names, `tests/editors.py`,
+  `tests/conjure.py`, `tests/geiser.py` (with geiser-mit's Scheme side,
+  `tests/geiser-mit`) and `tests/lsp.py` what editors get.
 
 ## Invariants that are easy to break
 
@@ -66,9 +67,10 @@ output: `build/test`.
   absolute path in a recipe or script; the checks run the program from
   "my dé θ".
 - **Shared files**: `src/repl/ide.scm`, `ide-check.scm` and `lsp.scm`,
-  and `tests/lsp.py`, are the Windows port's, byte for byte but for the
-  last sections of `lsp.scm` and `lsp.py` (paths and URIs): change them
-  there and copy them. What differs between the systems is in those
+  and `tests/lsp.py`, `editors.py`, `conjure.py`, `geiser.py` and
+  `geiser-mit`, are the Windows port's, byte for byte but for the last
+  sections of `lsp.scm` and `lsp.py` (paths and URIs): change them there
+  and copy them. What differs between the systems is in those
   sections and `src/repl/ide-system.scm`.
 - Band code that is loaded, not compiled into the runtime, must call
   primitives with `make-primitive-procedure`, not `ucode-primitive`.
@@ -101,6 +103,13 @@ output: `build/test`.
   `call-with-styled-output` (`runtime/usrint.scm`). A port without the
   editor's operations turns these into plain writes, so the output is
   then exactly upstream's.
+- **Editors on pipes**: where the console's output is not a terminal,
+  mechanics writes values as MIT does (";Value: x", simplified), which
+  Conjure and xscheme.el look for, and it gives Geiser's Scheme side its
+  eval, (user) and arglists once that is loaded
+  (`scmutils/kernel/custom-repl.scm`, as on Windows but for the notes'
+  style). An interrupt (Conjure's SIGINT) echoes no bell into a pipe,
+  but for `--emacs` (`uxsig.c`).
 - **A setting of the line editor** is in three places of
   `line-edit.scm`: `default-settings`, `settings-environment` (what the
   settings file calls) and `setting-names` (what `(line-editor 'NAME

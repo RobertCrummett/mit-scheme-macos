@@ -195,9 +195,65 @@ variables, evaluation in a frame, restarts, `C-c C-c` to interrupt) and
 the inspector work, with scmutils in mechanics. `M-x run-scheme` with
 xscheme.el (`mit-scheme --emacs`), Geiser (geiser-mit), cmuscheme and
 `M-x shell` (the line editor stays off under Emacs), and Neovim's
-Conjure work too; vim-slime sends to Scheme in a terminal.
-`tests/editors.py` checks what each gets, and `tests/lsp.py` what LSP
-clients get.
+Conjure work too; vim-slime sends to Scheme in a terminal. Where
+Scheme's output is a pipe, as for Conjure, mechanics writes a value as
+mit-scheme does, `;Value: (* 2 x)`, simplified. `tests/editors.py`,
+`tests/conjure.py` and `tests/geiser.py` check what each gets, and
+`tests/lsp.py` what LSP clients get.
+
+For Geiser, set `geiser-mit-binary` to `"mechanics"`: completion,
+parameter hints and values then know scmutils' names and yours, and
+show values as the REPL does.
+
+For Conjure, with `mechanics` on your `PATH`, `init.lua` has
+
+```lua
+vim.g["conjure#client#scheme#stdio#command"] = "mechanics"
+```
+
+and, until Conjure does these itself, the lines below. The first
+evaluation then waits for Scheme to start, what comes between
+evaluations is shown whole, not in pieces, and each of several forms
+gets its value. `<localleader>ei` interrupts Scheme (back to the top
+level, `;Quit!`).
+
+```lua
+package.preload["conjure.remote.stdio"] = function(name)
+  package.preload[name], package.loaded[name] = nil, nil
+  local stdio = require(name)
+  local start = stdio.start
+  stdio.start = function(opts)
+    local cmd = type(opts.cmd) == "table" and opts.cmd[1] or opts.cmd or ""
+    if not (cmd:find("mit%-scheme") or cmd:find("mechanics")) then
+      return start(opts)
+    end
+    opts["await-initial-prompt?"] = true
+    local stray, pending = opts["on-stray-output"], {}
+    opts["on-stray-output"] = function(msg)
+      table.insert(pending, msg.out or msg.err or "")
+      if msg["done?"] then
+        stray({out = table.concat(pending)})
+        pending = {}
+      end
+    end
+    local client = package.loaded["conjure.client.scheme.stdio"]
+    if client and not client.mit then
+      client.mit = true
+      local format = client["format-msg"]
+      client["format-msg"] = function(msg)
+        local lines = {}
+        local out = (msg.out or ""):gsub("%s*\n%d+ [%]e][=r]r?o?r?> (.)", "\1%1")
+        for piece in (out .. "\1"):gmatch("([^\1]*)\1") do
+          vim.list_extend(lines, format({out = piece}))
+        end
+        return lines
+      end
+    end
+    return start(opts)
+  end
+  return stdio
+end
+```
 
 ### Neovim (and other LSP editors)
 
