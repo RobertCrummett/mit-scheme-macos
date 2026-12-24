@@ -379,6 +379,35 @@ in Terminal.app) or Menlo, every raised and lowered character is drawn,
 from the font, Menlo, Courier New (ᵝ ᵞ ᵟ ᵠ ᵡ ᵦ ᵧ ᵨ ᵩ ᵪ) or the system
 font (ₕ ₖ ₗ ₘ ₙ ₚ ₛ ₜ, 0.3 to 1 cell wide), none wider than a cell.
 
+## Source positions
+
+reader.scm, load.scm, syntax.scm, syntax-items.scm, syntax-rename.scm,
+dbgutl.scm and debug.scm are changed as on Windows (but for "macOS
+port:"), with load.scm's loop fitted to this port's count of forms
+(`param:loading-form`, for a script's file:line). A file's name is as
+->namestring writes it, in the case `load` was given it (no true-case
+step, as Windows needs), and under /private/tmp for a file loaded from
+/tmp by a relative name (the working directory is the real path). The
+positions in a band are dropped when it is restored: settings.scm's
+`source`, loaded from its source when the band was built, has none
+(tests/macos.scm).
+
+Loading big.scm (22,955 lines, scmutils' 2,556 procedure definitions,
+pretty-printed) in mit-scheme takes 0.92 to 0.93 s before and 1.00 to
+1.01 s after, the least of five loads in one process (1.00 to 1.03 s
+and 1.10 to 1.11 s with a build running): 8 to 10% longer. The loaded
+code keeps 285 k words before, 462 to 528 k after (about 1.5 MB more;
+Windows: +5%, 1.5 MB). Code typed at the REPL is syntaxed 6 to 7%
+slower: 3000 definitions by eval take 430 to 440 ms before and 460 to
+470 ms after (the fastest and typical of five, runs alternated, the
+machine idle). That is despite `positioning` in syntax.scm, which skips
+the notes outside a load; Windows measures the same, and a fix is
+pending.
+ide.scm's definitions and frame locations (SLIME's M-. and frame
+sources) take source-location's: a procedure from a loaded file then
+has one location, the same as the definition ide.scm reads in the file,
+when the file was loaded by the same name.
+
 ## The editors' servers
 
 `src/repl/ide.scm` (what SLIME, SLY and the language server ask:

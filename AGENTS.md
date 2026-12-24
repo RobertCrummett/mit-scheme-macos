@@ -110,6 +110,17 @@ output: `build/test`.
   (`scmutils/kernel/custom-repl.scm`, as on Windows but for the notes'
   style). An interrupt (Conjure's SIGINT) echoes no bell into a pipe,
   but for `--emacs` (`uxsig.c`).
+- **Source positions** (syntax.scm, "Source positions"): load reads each
+  form with read-with-positions (reader.scm: where each list starts) and
+  syntaxes it inside with-source-positions. Each piece of scode gets the
+  position of the list it came from (a list a macro or classifier makes,
+  its origin's), carried through the renaming pass, which makes all the
+  scode again; they are kept in weak lists per file, since a table keyed
+  by address is hashed again after every GC, and dropped when a band is
+  restored. source-location (dbgutl.scm) looks them up for procedures,
+  scode and frames, and the debugger shows ` at file.scm:12`. Code typed
+  at the REPL has none, nor .bin and .com files (sf and the compiler are
+  MIT's, compiled). The same as on Windows but for "macOS port:".
 - **A setting of the line editor** is in three places of
   `line-edit.scm`: `default-settings`, `settings-environment` (what the
   settings file calls) and `setting-names` (what `(line-editor 'NAME

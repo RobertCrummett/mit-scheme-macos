@@ -317,4 +317,27 @@
 (check 'ide-scmutils-source
        (defined-at? 'Lagrange-equations "scmutils/mechanics/Lagrangian.scm"))
 
+;;; Where code that load read from a file came from (source-location):
+;;; (file line column), from 0.
+(call-with-output-file "macos-where.scm"
+  (lambda (port)
+    (write-string ";;; Written by macos.scm\n" port)
+    (write-string "(define (where x)\n  (car x))\n" port)
+    (write-string "(define (here)\n  (list (call-with-current-continuation\n" port)
+    (write-string "\t (lambda (k) (source-location k)))))\n" port)))
+(load "macos-where")
+(check 'source-locations
+       (let ((file (->namestring (merge-pathnames "macos-where.scm"))))
+	 (and (equal? (source-location where) (list file 1 0))
+	      ;; A continuation's: where its first subproblem is.
+	      (equal? (here) (list (list file 4 8)))
+	      ;; Code not read from a file has none, nor compiled code.
+	      (not (source-location (eval (list 'lambda '(x) 'x)
+					  system-global-environment)))
+	      (not (source-location car)))))
+;;; The band's positions, of the build's files, are dropped when it is
+;;; restored: source (settings.scm) was loaded from its source.
+(check 'source-locations-not-saved
+       (and (compound-procedure? source) (not (source-location source))))
+
 (exit failures)

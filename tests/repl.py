@@ -844,6 +844,56 @@ screen(r"\*number\*", False)
 screen(r"#\(t", False)
 finish()
 
+# Where a frame's code came from: after an error in a procedure loaded
+# from a file (srcpos.scm), the debugger's u shows the file and line of
+# the subexpression being executed, l those of the frame's expression,
+# both as notes.  Code typed at the REPL has none.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "srcpos.scm")) as f:
+    srcpos = f.read()
+with open("srcpos.scm", "w") as f:
+    f.write(srcpos)
+start(mit_scheme, MITSCHEME_REPL_SETTINGS=os.path.abspath("levels-settings.scm"))
+prompt()
+command('(load "srcpos.scm")\r', ";Value", rb"\]=> ")
+command("((L-free-rectangular 3) (vector 1))\r", "restart 1", rb"error> ")
+command("(debug)\r", "for commands")
+command("u", "srcpos.scm:7")
+command("l", "srcpos.scm:6")
+command("q", "Unspecified", None)
+prompt()
+command("(source-location (lambda (x) x))\r", ";Value", rb"error> ")
+together("3 debug> u", "Subproblem level: 1", "Expression (from stack):",
+         "    (let ((vx (velocities local 0)) (vy <!>))",
+         "      (* 1/2 m (+ (square vx) (square vy))))",
+         " subproblem being executed (marked by <!>):", "    (velocities local 1)",
+         " at srcpos.scm:7", "Environment created by a LAMBDA special form")
+screen(r"\n({90} | {90})at srcpos\.scm:7\n")
+together("3 debug> l", "(let ((vx (velocities local 0)) (vy (velocities local 1)))",
+         "  (* 1/2 m (+ (square vx) (square vy))))", " at srcpos.scm:6")
+screen(r"\n({90} | {90})at srcpos\.scm:6\n")
+screen(r"\n{90};Value: {}#f\n")
+finish()
+
+# The case that asked for it: a Lagrangian in a file, which calls
+# scmutils' velocities (compiled) with a local tuple that has none.  u
+# goes from the compiled frame to the line of the call.
+with open("lagrangian.scm", "w") as f:
+    f.write(";;; A Lagrangian, with scmutils' velocities.\n\n"
+            "(define ((L-free-particle mass) local)\n"
+            "  (let ((v (velocities local)))\n"
+            "    (* 1/2 mass (dot-product v v))))\n")
+start(sys.argv[1], MITSCHEME_REPL_SETTINGS=os.path.abspath("levels-settings.scm"))
+prompt()
+command('(load "lagrangian.scm")\r', "|#", rb"\]=> ")
+command("((L-free-particle 3) (up 't (up 1 2)))\r", "restart 1", rb"error> ")
+command("(debug)\r", "for commands")
+command("u", "lagrangian.scm:4")
+command("q", "No return value", None)
+prompt()
+finish()
+together(" subproblem being executed (marked by <!>):", "    (velocities local)",
+         " at lagrangian.scm:4")
+
 # The debugger is plain with NO_COLOR, with the editor off, and when the
 # input and output are not a terminal.
 debug_session(NO_COLOR="1")

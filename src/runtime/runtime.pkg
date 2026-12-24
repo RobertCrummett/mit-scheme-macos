@@ -2141,6 +2141,8 @@ USA.
 (define-package (runtime debugger-utilities)
   (files "dbgutl")
   (parent (runtime debugger-command-loop))
+  (export ()
+	  source-location)
   (export (runtime debugger-command-loop)
 	  debug/read-eval-print-1
 	  debugger-failure
@@ -2153,6 +2155,7 @@ USA.
 	  show-environment-procedure
 	  show-frame
 	  show-frames
+	  show-source-location
 	  write-dbg-name))
 
 (define-package (runtime debugging-info)
@@ -3965,6 +3968,7 @@ USA.
 	  param:reader-keyword-style
 	  param:reader-radix
 	  read-error?			;(scheme base)
+	  read-with-positions
 	  )
   (export (runtime)
 	  define-bracketed-reader-method)
@@ -5042,6 +5046,7 @@ USA.
 	  biselector:cdr
 	  biselector:cr
 	  classify-form
+	  compile-positioned
 	  hist-cadr
 	  hist-car
 	  hist-cddr
@@ -5049,6 +5054,7 @@ USA.
 	  hist-reduce
 	  hist-select
 	  initial-hist
+	  note-renamed-position!
 	  reclassify
 	  serror
 	  serror-ctx
@@ -5058,9 +5064,14 @@ USA.
 	  serror-ctx?
 	  smap
 	  subform-select
+	  syntax-positions
 	  trace-reduce)
   (export (runtime syntax parser)
-	  with-error-context))
+	  with-error-context)
+  (export (runtime load)
+	  with-source-positions)
+  (export (runtime debugger-utilities)
+	  scode-source-position))
 
 (define-package (runtime syntax low)
   (files "syntax-low")

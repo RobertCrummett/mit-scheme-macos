@@ -164,7 +164,9 @@ as input is, its own words are grey, and the `<!>` that marks the part
 being evaluated is in the `debug-mark` style. In `mechanics` it shows
 ups, downs, literal numbers and functions as the REPL writes them,
 `(up t (up r phi) ...)`, but not simplified; v's value is written as at
-the REPL.
+the REPL. For code loaded from a file it shows the file and line
+(` at lag.scm:6`), and `(source-location procedure)` gives `(file line
+column)`, from 0.
 
 The history is in `~/.mit-scheme/repl-history`. `NO_COLOR=1` turns colours off, and
 `MITSCHEME_PLAIN_REPL=1` the editor. A file `~/.scheme.init` is loaded

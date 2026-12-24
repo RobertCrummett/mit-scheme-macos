@@ -162,13 +162,17 @@ USA.
 	      ;; (PATHNAME N): the form being read or evaluated is the
 	      ;; Nth, from 0, for the FILE:LINE of an error in a script
 	      ;; (runtime/command-line.scm).
-	      (let ((form (list pathname 0)))
+	      (let ((form (list pathname 0))
+		    (file (->namestring (pathname-simplify pathname))))
 		(parameterize ((param:loading-form form))
 		  (let loop ((value unspecific))
-		    (let ((sexp (read port)))
+		    (receive (sexp positions) (read-with-positions port)
 		      (if (eof-object? sexp)
 			  value
-			  (let ((value (repl-eval sexp environment)))
+			  (let ((value
+				 (with-source-positions file positions
+				   (lambda ()
+				     (repl-eval sexp environment)))))
 			    (set-car! (cdr form) (+ (cadr form) 1))
 			    (loop value)))))))))))))
 
