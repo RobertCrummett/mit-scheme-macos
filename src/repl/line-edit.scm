@@ -1031,6 +1031,12 @@
 (environment-assign! (->environment '(runtime command-line)) 'error-hint
 		     error-hint)
 
+;; ide-check.scm (the language server) takes these from where the Windows
+;; port's runtime has them.
+(let ((env (->environment '(runtime command-line))))
+  (environment-define env 'edit-distance (lambda (a b limit) (typing-distance a b limit)))
+  (environment-define env 'names-phrase (lambda (names) (names-text names))))
+
 (define (names-text names)		;"a", "a or b", "a, b or c"
   (cond ((null? (cdr names)) (car names))
 	((null? (cddr names)) (string-append (car names) " or " (cadr names)))

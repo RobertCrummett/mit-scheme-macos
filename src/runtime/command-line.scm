@@ -403,6 +403,27 @@ USA.
     (newline port))
   (exit))
 
+;;; mit-scheme --lsp: the language server (src/repl/lsp.scm), on stdin
+;;; and stdout, for the REPL's environment.  It never returns.
+(define (serve-lsp)
+  (let ((env (->environment '(runtime emacs-interface))))
+    (if (environment-bound? env 'lsp-serve)
+	(run-in-nearest-repl
+	 (lambda (repl)
+	   ((environment-lookup env 'lsp-serve) (repl/environment repl))))
+	(let ((port (console-error-port)))
+	  (write-string (program-name) port)
+	  (write-string ": --lsp needs the band with the REPL's editor" port)
+	  (write-string " (all.com or mechanics.com)" port)
+	  (newline port)
+	  (exit 1)))))
+
+(define (program-name)			;"mechanics", say
+  (let ((name (pathname-name (scheme-program-name))))
+    (if (and (string? name) (fix:> (string-length name) 0))
+	name
+	"mit-scheme")))
+
 (add-boot-init!
  (lambda ()
 
@@ -455,6 +476,12 @@ USA.
    (simple-command-line-parser "help" show-command-line-options #f)
 
    (simple-command-line-parser "version" (lambda () (exit)) #f)
+
+   ;; In batch mode, which the microcode sets for --lsp (option.c), so
+   ;; that no banner is written: stdout is the editor's.
+   (set-command-line-parser! "lsp"
+     (lambda (command-line)
+       (values (cdr command-line) serve-lsp)))
 
    (set-command-line-parser! "args" collect-args
      (command-line-option-description

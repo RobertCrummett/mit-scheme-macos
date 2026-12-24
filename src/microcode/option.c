@@ -186,6 +186,7 @@ Options, in any order before FILE:\n\
   --debug            on an error in a script or with --quiet, enter the REPL\n\
   --no-init-file     do not load ~/.scheme.init\n\
   --heap BLOCKS      more memory, in 8 KB blocks: --heap 200000 adds 1.6 GB\n\
+  --lsp              a language server for editors, on stdin and stdout\n\
   --version, --help\n\
 Also: --band FILE, --library PATH, --stack BLOCKS, --interactive, --emacs.\n\
 \n\
@@ -372,7 +373,7 @@ option_argument (const char * option, bool argument_p, void * value_cell)
 static const char * runtime_options []
   = { "load", "eval", "args", 0,
       "no-init-file", "suspend-file", "no-suspend-file", "help", "version",
-      "debug", 0 };
+      "debug", "lsp", 0 };
 
 /* 0 if OPTION is not one of the runtime's, else 1 or (with arguments) 2.  */
 static int
@@ -597,6 +598,10 @@ parse_options (int argc, const char ** argv)
 	      termination_usage_error ();
 	    }
 	  (unused[n_unused++]) = argument;
+	  /* The language server's standard output is the editor's: no
+	     banner.  */
+	  if ((string_compare_ci (option, "lsp")) == 0)
+	    option_batch_mode = true;
 	  if ((scan_desc == end_desc) && (kind == 2))
 	    while ((scan_argv < end_argv) && (!option_keyword_p (*scan_argv)))
 	      (unused[n_unused++]) = (*scan_argv++);
