@@ -349,6 +349,30 @@ send("(show-expression '(up (/ phidot 2) (* -1 (Omega x_1))))\r")
 expect(re.escape("\r\n╭  ½ φ\u0307   ╮\r\n╰ −Ω(x₁) ╯\r\n".encode()))
 send("(* 'omega_0 (expt 'xdot 2))\r")
 expect(re.escape("#|\r\nω₀ ẋ²\r\n|#".encode()))
+def shown(*rows):                      # one after another, as written
+    expect(b"\r\n" + b"".join(re.escape(row.encode()) + rb" *\r\n" for row in rows))
+# Scripts are raised and lowered letters, or a line below (y has no
+# lowered letter) with the exponent in the column of the subscript; h k
+# l m n p s t are lowered too, from another font.
+send("(show-expression '(+ (* 1/2 m (expt xdot_r 2)) (expt v_y 2) (expt q (+ n 1))))\r")
+shown("½ m ẋᵣ² + v² + q¹⁺ⁿ", "           y")
+send("(show-expression '(+ x_rot k_b y_s))\r")
+shown("k  + xᵣₒₜ + yₛ", " b")
+# A free particle in a frame turning at Omega: its Lagrangian, a value,
+# and its Lagrange equations.
+send("(define ((L-rotating m Omega) local)"
+     " (let ((q (coordinate local)) (v (velocity local)))"
+     " (+ (* 1/2 m (+ (square (ref v 0)) (square (ref v 1))))"
+     " (* 1/2 m (square Omega) (+ (square (ref q 0)) (square (ref q 1))))"
+     " (* m Omega (- (* (ref q 0) (ref v 1)) (* (ref v 0) (ref q 1)))))))\r")
+expect(rb"#\| L-rotating \|#")
+send("((L-rotating 'm 'Omega) (up 't (up 'x_r 'y_r) (up 'xdot_r 'ydot_r)))\r")
+expect(re.escape("#|\r\n½ Ω² m xᵣ² + ½ Ω² m yᵣ² + Ω m xᵣ ẏᵣ − Ω m ẋᵣ yᵣ"
+                 " + ½ m ẋᵣ² + ½ m ẏᵣ²\r\n|#".encode()))
+send("(show-expression (((Lagrange-equations (L-rotating 'm 'Omega))"
+     " (up (literal-function 'x_r) (literal-function 'y_r))) 't))\r")
+shown("┌ −Ω² m xᵣ(t) − 2 Ω m Dyᵣ(t) + m D²xᵣ(t) ┐",
+      "└ −Ω² m yᵣ(t) + 2 Ω m Dxᵣ(t) + m D²yᵣ(t) ┘")
 send("(set! scmutils/unicode-display? #f)\r"); expect(rb"#\| auto \|#")
 send("(2d-show-expression '(* omega (/ 1 b)))\r")
 expect(rb"\r\n      1\r\nomega -\r\n      b\r\n")

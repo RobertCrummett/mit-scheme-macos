@@ -92,4 +92,6 @@ output: `build/test`.
 - **Unicode mathematics** (`scmutils/display/exdisplay.scm`) is drawn on
   a terminal; files and pipes get upstream's ASCII. That file is
   compiled with the reader folding case, so names with capitals are
-  written as strings.
+  written as strings. Its raised and lowered characters are drawn in
+  every macOS terminal (Core Text's fallback), so unlike Windows it does
+  not ask which terminal it is in.

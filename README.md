@@ -70,11 +70,13 @@ In mechanics:
 (source 'Lagrange-equations)    ; how scmutils defines it
 ```
 
-`show-expression` draws with Greek letters, raised and lowered digits,
-dots over letters and drawn fraction bars (1/2 is one character where
-nothing beside it is tall): name things `'phi`, `'Omega`, `'x_1`,
-`'thetadot`, `'thetadotdot`, `'xprime`. An up is in round brackets and
-a down in square ones. Written to a file or a pipe it is plain ASCII,
+`show-expression` draws with Greek letters, raised and lowered digits
+and letters, dots over letters and drawn fraction bars (1/2 is one
+character where nothing beside it is tall): name things `'phi`,
+`'Omega`, `'x_1`, `'xdot_r`, `'thetadot`, `'thetadotdot`, `'xprime`.
+A subscript with no lowered letters (as `y`) goes a line below, with
+the exponent in its column. An up is in round brackets and a down in
+square ones. Written to a file or a pipe it is plain ASCII,
 unless `(set! scmutils/unicode-display? #t)`.
 
 Graphics windows keep their pictures when covered, and do not take the

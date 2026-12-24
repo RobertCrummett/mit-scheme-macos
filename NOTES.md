@@ -305,8 +305,9 @@ with `wezterm cli get-text`; Terminal.app's answers to ESC [ 6 n were the
 same as those of `tests/repl.py`'s terminal, given the same output.
 
 **Mathematics in Unicode.** scmutils' `display/exdisplay.scm` has a
-second table of unparsers (Greek letters, raised and lowered digits, a
-combining dot over a one-letter name, box-drawing brackets and bars),
+second table of unparsers (Greek letters, raised and lowered characters
+for scripts, a combining dot over a one-letter name, box-drawing
+brackets and bars),
 used when the console is a terminal (`scmutils/unicode-display?` is
 `auto`), or always with `#t`; `(unicode-math #f)` in the settings sets
 it to `#f`. A combining mark takes no column, so widths are counted
@@ -314,6 +315,16 @@ with `scmutils/display-columns`. In Terminal.app's font (SF Mono
 Terminal) the subscript digits, ϵ ϑ ϖ ϱ ϕ, ∇ and ⅓ ⅔ ⅛ ⅜ ⅝ ⅞ are not
 in the font: Core Text draws them from Menlo, and ℏ from Hiragino Sans,
 each in one cell, so the columns still line up.
+
+A script is in raised or lowered characters when there are such for
+all of it (ẋᵣ², q¹⁺ⁿ, xᵣₒₜ), else a line above or below; a name's
+subscript and exponent share one column after it, as in TeX. The
+characters are the Windows port's, with lowered h k l m n p s t always:
+Windows lowers them only in terminals that fall back to other fonts, as
+every macOS terminal does. Asked of Core Text, with SF Mono (the files
+in Terminal.app) or Menlo, every raised and lowered character is drawn,
+from the font, Menlo, Courier New (ᵝ ᵞ ᵟ ᵠ ᵡ ᵦ ᵧ ᵨ ᵩ ᵪ) or the system
+font (ₕ ₖ ₗ ₘ ₙ ₚ ₛ ₜ, 0.3 to 1 cell wide), none wider than a cell.
 
 ## Tests
 

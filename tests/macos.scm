@@ -162,8 +162,18 @@
       (parameterize ((current-output-port port))
 	(2d-show-expression expression)))))
 (check 'ascii-display
-       (string=? (picture '(* (/ 1 2) (expt phidot 2)))
-		 "\n\n1          2\n- (dot phi) \n2           \n\n"))
+       (and (string=? (picture '(* (/ 1 2) (expt phidot 2)))
+		      "\n\n1          2\n- (dot phi) \n2           \n\n")
+	    (string=? (picture '(expt v_y 2))
+		      "\n\n  2\nv  \n y \n\n")))
+;;; A free particle in a frame turning at Omega.
+(define ((L-rotating m Omega) local)
+  (let ((q (coordinate local))
+	(v (velocity local)))
+    (+ (* 1/2 m (+ (square (ref v 0)) (square (ref v 1))))
+       (* 1/2 m (square Omega) (+ (square (ref q 0)) (square (ref q 1))))
+       (* m Omega (- (* (ref q 0) (ref v 1)) (* (ref v 0) (ref q 1)))))))
+
 (fluid-let ((scmutils/unicode-display? #t))
   (check 'unicode-display
 	 (string=? (picture '(+ (* (/ 1 2) m (expt phidot 2))
@@ -179,7 +189,72 @@
 			"\n\n╭ ½ x ╮\n│     │\n│  a  │\n│  ─  │\n╰  b  ╯\n\n")))
   (check 'unicode-tuples
 	 (string=? (picture '(up (sqrt (+ x y)) (down ((partial 0) L) (* -1 a))))
-		   "\n\n╭ √(x + y) ╮\n│          │\n│ ┌ ∂₀L ┐  │\n╰ └ −a  ┘  ╯\n\n")))
+		   "\n\n╭ √(x + y) ╮\n│          │\n│ ┌ ∂₀L ┐  │\n╰ └ −a  ┘  ╯\n\n"))
+  ;; Scripts in raised and lowered letters on the line, or else a line
+  ;; above or below, a subscript and an exponent in one column.
+  (check 'unicode-scripts
+	 (and (string=? (picture '(+ (expt x_10 3) (* m_1 (expt x n))
+				     (expt theta_1 2) (expt v_y 2)
+				     (expt x_r 2) (expt xdot_r 2)
+				     (expt q (+ 1 n))))
+			"\n\nx₁₀³ + m₁ xⁿ + θ₁² + v² + xᵣ² + ẋᵣ² + q¹⁺ⁿ\n                      y                   \n\n")
+	      (string=? (picture '(+ (expt x_r -1) (expt x (- n 1))
+				     (expt x (* 2 n)) (expt x_r (+ 1 n))))
+			"\n\nxᵣ⁻¹ + xⁿ⁻¹ + x²ⁿ + xᵣ¹⁺ⁿ\n\n")))
+  (check 'unicode-scripts-stacked
+	 (and (string=? (picture '(expt v_y 2)) "\n\nv²\n y\n\n")
+	      (string=? (picture '(+ (expt v_y omega)
+				     (expt omega_cm (/ 3 2))))
+			"\n\n ω    ³/₂\nv  + ω   \n y    cm \n\n")
+	      (string=? (picture '(* (expt x_r omega) (expt theta_1 Q)))
+			"\n\n ω  Q\nxᵣ θ₁\n\n")
+	      (string=? (picture '(+ (expt omega_cm 2) (expt p_y n)))
+			"\n\nω²  + pⁿ\n cm    y\n\n")))
+  (check 'unicode-scripts-in-fractions-and-tuples
+	 (and (string=? (picture '(/ (* m (expt xdot_r 2)) (* 2 l_1)))
+			"\n\nm ẋᵣ²\n─────\n2 l₁ \n\n")
+	      (string=? (picture '(+ (/ (expt v_y 2) (* 2 g))
+				     (/ (expt p_y 2) m_1)))
+			"\n\nv²    p²\n y     y\n─── + ──\n2 g   m₁\n\n")
+	      (string=? (picture '(up (expt xdot_r 2)
+				      (down (* 1/2 m (expt xdot_r 2))
+					    (expt v_y 2))))
+			"\n\n╭     ẋᵣ²     ╮\n│             │\n│ ┌ ½ m ẋᵣ² ┐ │\n│ │         │ │\n│ │   v²    │ │\n╰ └    y    ┘ ╯\n\n")
+	      (string=? (picture '(+ (expt (+ x_r y) 2) (expt (* a x_r) n)
+				     (expt (/ a b) 2) (expt (/ a b) q)))
+			"\n\n                                    q\n                      ╭ a ╮²   ╭ a ╮ \n(xᵣ + y)² + (a xᵣ)ⁿ + │ ─ │  + │ ─ │ \n                      ╰ b ╯    ╰ b ╯ \n\n")))
+  ;; h k l m n p s t are lowered too: every macOS terminal draws them
+  ;; from another font (Core Text's fallback); b never is.
+  (check 'unicode-names
+	 (and (string=? (picture '(+ (* theta_r omega_cm) (expt phi_x 2)
+				     (expt omega_r 3)))
+			"\n\nθᵣ ω   + φₓ² + ωᵣ³\n    cm            \n\n")
+	      (string=? (picture '(+ x_rev q_10 x_r1 x_rot x^n x^2_r))
+			"\n\n                                2ᵣ\nxᵣₑᵥ + q₁₀ + xᵣ₁ + xᵣₒₜ + xⁿ + x  \n\n")
+	      (string=? (picture '(+ x_rot k_b y_s p_n))
+			"\n\nxᵣₒₜ + k  + yₛ + pₙ\n        b          \n\n")
+	      (string=? (picture '(+ ((D x_r) t) (((expt D 2) theta_1) t)
+				     (((partial 0) L) q_r) (((expt D n) f) t)))
+			"\n\nDxᵣ(t) + D²θ₁(t) + ∂₀L(qᵣ) + Dⁿf(t)\n\n")))
+  ;; A pendulum on a moving support, and the free particle above.
+  (check 'unicode-lagrangians
+	 (and (string=? (picture '(+ (* 1/2 (expt l_1 2) m_1 (expt thetadot_1 2))
+				     (* l_1 m_1 thetadot_1 (sin theta_1) ((D y_s) t))
+				     (* g l_1 m_1 (cos theta_1))
+				     (* -1 g m_1 (y_s t))
+				     (* 1/2 m_1 (expt ((D y_s) t) 2))))
+			"\n\n½ l₁² m₁ θ\x307;₁² + l₁ m₁ θ\x307;₁ sin(θ₁) Dyₛ(t) + g l₁ m₁ cos(θ₁) − g m₁ yₛ(t) + ½ m₁ (Dyₛ(t))²\n\n")
+	      (string=? (picture
+			 (simplify
+			  ((L-rotating 'm 'Omega)
+			   (up 't (up 'x_r 'y_r) (up 'xdot_r 'ydot_r)))))
+			"\n\n½ Ω² m xᵣ² + ½ Ω² m yᵣ² + Ω m xᵣ ẏᵣ − Ω m ẋᵣ yᵣ + ½ m ẋᵣ² + ½ m ẏᵣ²\n\n")
+	      (string=? (picture
+			 (simplify
+			  (((Lagrange-equations (L-rotating 'm 'Omega))
+			    (up (literal-function 'x_r) (literal-function 'y_r)))
+			   't)))
+			"\n\n┌ −Ω² m xᵣ(t) − 2 Ω m Dyᵣ(t) + m D²xᵣ(t) ┐\n└ −Ω² m yᵣ(t) + 2 Ω m Dxᵣ(t) + m D²yᵣ(t) ┘\n\n"))))
 
 ;;;; Graphics
 
