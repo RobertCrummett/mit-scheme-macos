@@ -137,15 +137,14 @@ USA.
       (error-exit condition)))
 
 ;;; "FILE:LINE: " and the error's report, on standard error, and the exit
-;;; code 14.  FILE:LINE is where the top-level form that was being read
-;;; or evaluated starts, in the innermost file being loaded; with no
-;;; file, the report is MIT's ";report".  error-hint, if set (by the line
+;;; code 14.  FILE:LINE is where the error happened (error-location);
+;;; with no file, the report is MIT's ";report".  error-hint, if set (by the line
 ;;; editor, src/repl/line-edit.scm), adds a hint, as "did you mean for?"
 ;;; for an unbound variable.  Also batch-error-handler (runtime/error.scm)
 ;;; in batch mode with input that is not a terminal.
 (define (error-exit condition)
   (let ((port (console-error-port))
-	(where (guarded error-location #f))
+	(where (guarded (lambda () (error-location condition)) #f))
 	(hint (and error-hint (guarded (lambda () (error-hint condition)) #f))))
     (fresh-line (console-i/o-port))
     (flush-output (console-i/o-port))
@@ -200,10 +199,26 @@ USA.
       (with-exception-handler (lambda (condition) condition (k default))
 	thunk))))
 
-(define (error-location)
-  (let ((form (param:loading-form)))
-    (and form
-	 (form-location form))))
+;;; "FILE:LINE" for CONDITION: the line of the innermost code that has a
+;;; location (dbgutl.scm), so in a procedure that a file defines, in the
+;;; file being loaded (named as given) or another, relative to the
+;;; working directory; or else where the top-level form being read or
+;;; evaluated starts, in the innermost file being loaded; or #f.
+(define (error-location condition)
+  (let ((form (param:loading-form))
+	(position (condition-source-position condition)))
+    (cond (position
+	   (string-append
+	    (enough-namestring
+	     (if (and form
+		      (equal? (vector-ref position 0)
+			      (->namestring (pathname-simplify (car form)))))
+		 (car form)
+		 (vector-ref position 0)))
+	    ":"
+	    (number->string (+ (vector-ref position 1) 1))))
+	  (form (form-location form))
+	  (else #f))))
 
 (define (form-location form)		;"FILE:LINE" of (PATHNAME N)
   (string-append (enough-namestring (car form))

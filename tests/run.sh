@@ -155,7 +155,7 @@ check names-mechanics 0 'names ok' "$bin/mechanics" "$root/tests/names.scm" mech
 
 echo "== messages"
 # One line, saying what is wrong and what to do.
-printf '(define (f x)\n  (car x))\n\n#| a\n comment |#\n; another\n(f 5)\n' > "$s/nested.scm"
+printf '#| a\n comment |#\n; another\n(define (f x)\n  (car x))\n\n(f 5)\n' > "$s/nested.scm"
 printf '(display "in main")\n(newline)\n(load "nested.scm")\n' > "$s/main.scm"
 printf '(display "hi")\n(newline\n' > "$s/unclosed.scm"
 printf '#!/usr/bin/env mechanics\n(lagrange-equation 1)\n' > "$s/slip.scm"
@@ -185,9 +185,17 @@ check band-variable-path 1 "mit-scheme: can't read /nonexistent/x.com (MITSCHEME
 check no-script 1 "mit-scheme: can't run nosuch.scm: No such file or directory" \
   "$bin/mit-scheme" nosuch.scm
 check folder-script 1 "mit-scheme: can't run .: it is a folder" "$bin/mit-scheme" .
+# The line where it happened, in a procedure that a file defines.
 check error-line 14 'in main
-nested.scm:7: The object 5, passed as the first argument to car, is not the correct type.' \
+nested.scm:5: The object 5, passed as the first argument to car, is not the correct type.' \
   "$bin/mit-scheme" main.scm
+printf ';;; An error on line 4, in f,\n;;; which line 6 calls.\n(define (f x)\n  (car x))\n\n(f 1)\n(display "not reached")\n' > "$s/in-procedure.scm"
+printf ';;; For loads.scm: an error on\n;;; line 4 when called.\n(define (first-of x)\n  (car x))\n' > "$s/loaded.scm"
+printf ';;; Line 4 here calls a procedure that loaded.scm defines,\n;;; and the error is on its line 4.\n(load "loaded.scm")\n(first-of 1)\n' > "$s/loads.scm"
+check error-in-procedure 14 'in-procedure.scm:4: The object 1, passed as the first argument to car, is not the correct type.' \
+  "$bin/mit-scheme" in-procedure.scm
+check error-in-loaded-file 14 'loaded.scm:4: The object 1, passed as the first argument to car, is not the correct type.' \
+  "$bin/mit-scheme" loads.scm
 check unclosed 14 'hi
 unclosed.scm:2: Premature EOF: the form that starts here is not closed' \
   "$bin/mit-scheme" unclosed.scm
@@ -205,6 +213,9 @@ check batch-stack-overflow 14 ';Aborting!: maximum recursion depth exceeded' \
   sh -c "\"$bin/mit-scheme\" --quiet < deep.scm"
 check batch-error 14 ';The object 5, passed as the first argument to car, is not the correct type.' \
   sh -c "echo '(car 5) (display 2)' | \"$bin/mit-scheme\" --quiet"
+check batch-error-in-loaded-file 14 ';Loading "loaded.scm"... done
+loaded.scm:4: The object 1, passed as the first argument to car, is not the correct type.' \
+  sh -c "printf '(load \"loaded.scm\")\n(first-of 1)\n' | \"$bin/mit-scheme\" --quiet"
 check debug 0 '1' sh -c "echo '(exit 0)' | \"$bin/mit-scheme\" --debug error.scm 2>&1 |
   grep -c '^;To continue: (restart 2) Specify an argument to use in its place. (restart 1) Return to read-eval-print level 1.\$'"
 # An error in code loaded from a file, and the debugger, plain: upstream's

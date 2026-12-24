@@ -324,7 +324,8 @@
     (write-string ";;; Written by macos.scm\n" port)
     (write-string "(define (where x)\n  (car x))\n" port)
     (write-string "(define (here)\n  (list (call-with-current-continuation\n" port)
-    (write-string "\t (lambda (k) (source-location k)))))\n" port)))
+    (write-string "\t (lambda (k) (source-location k)))))\n" port)
+    (write-string "(define (plus-car x)\n  (+ 1 (car x)))\n" port)))
 (load "macos-where")
 (check 'source-locations
        (let ((file (->namestring (merge-pathnames "macos-where.scm"))))
@@ -339,5 +340,22 @@
 ;;; restored: source (settings.scm) was loaded from its source.
 (check 'source-locations-not-saved
        (and (compound-procedure? source) (not (source-location source))))
+;;; Where an error happened, for a script's "FILE:LINE: message": the
+;;; line of the innermost code with a location, here the car in
+;;; plus-car, though the code that calls it was loaded too.
+(define condition-source-position
+  (access condition-source-position
+	  (->environment '(runtime debugger-utilities))))
+(define error-location
+  (access error-location (->environment '(runtime command-line))))
+(check 'error-locations
+       (let ((condition
+	      (call-with-current-continuation
+		(lambda (k)
+		  (with-exception-handler k (lambda () (plus-car 1)))))))
+	 (and (equal? (condition-source-position condition)
+		      (vector (->namestring (merge-pathnames "macos-where.scm"))
+			      6 7))
+	      (equal? (error-location condition) "macos-where.scm:7"))))
 
 (exit failures)

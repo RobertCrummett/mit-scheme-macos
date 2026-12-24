@@ -2143,6 +2143,8 @@ USA.
   (parent (runtime debugger-command-loop))
   (export ()
 	  source-location)
+  (export (runtime command-line)
+	  condition-source-position)
   (export (runtime rep)
 	  condition-source-line)
   (export (runtime debugger-command-loop)

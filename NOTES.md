@@ -104,10 +104,13 @@ before it is loaded, since an error while loading it has no handler.
 An error in a script, or in batch mode (`--quiet`) with input that is
 not a terminal, prints `FILE:LINE: report` and exits with 14
 (`error-exit` in `runtime/command-line.scm`; `batch-error-handler` in
-`runtime/error.scm`). FILE:LINE is where the top-level form being read
-or evaluated starts, in the innermost file being loaded: `load.scm`
-counts the forms, and the file is read again, from a string, to find
-the line. The line editor adds "did you mean" for an unbound name, also
+`runtime/error.scm`). FILE:LINE is the line of the innermost code that
+has a source position (`condition-source-position` in `dbgutl.scm`), in
+a procedure that any file loaded defines; the file being loaded is
+named as given, another relative to the working directory. Else it is
+where the top-level form being read or evaluated starts, in the
+innermost file being loaded: `load.scm` counts the forms, and the file
+is read again, from a string, to find the line. The line editor adds "did you mean" for an unbound name, also
 in the REPL (`error-hint`, `similar-names` in `repl/line-edit.scm`).
 An abort (`;Aborting!: maximum recursion depth exceeded`) ends them
 too, as `FILE:LINE: Aborting!: …` with 14: the script runs inside the
