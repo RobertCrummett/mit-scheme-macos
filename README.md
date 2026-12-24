@@ -119,7 +119,8 @@ definitions, lets and macros as you type: in `(define (twice f) (f (f
 names that contain "integr", `(pa procedure)` its parameters,
 `(pp procedure)` its definition, and in mechanics `(source 'name)`
 where scmutils defines it. A name that is not bound gets a "Did you
-mean" of the names a slip away.
+mean" of the names a slip away, and an error in code loaded from a file
+the line it happened at (`;at lag.scm:3`).
 
 After an error the same prompt comes back, as in Python; for MIT
 Scheme's own `2 error>` levels and debugger, put `(error-levels #t)` in

@@ -874,6 +874,21 @@ screen(r"\n({90} | {90})at srcpos\.scm:6\n")
 screen(r"\n{90};Value: {}#f\n")
 finish()
 
+# After an error in code loaded from a file, at the prompt that comes
+# back: ";at srcpos.scm:3" as a note, the line of the innermost code that
+# has a location (the vector-ref that failed, in velocities).  An error
+# in code typed at the REPL has none.
+start(mit_scheme)
+prompt()
+command('(load "srcpos.scm")\r', ";Value", rb"\]=> ")
+command("((L-free-rectangular 3) (vector 1))\r", "srcpos.scm:3", rb"\]=> ")
+command("(car 5)\r", "first argument", rb"\]=> ")
+finish()
+together(";The object 1, passed as the second argument to vector-ref, is not in the correct range.",
+         ";at srcpos.scm:3")
+screen(r"\n{90};at srcpos\.scm:3\n")
+screen(r"correct type\.\n\n{1;35}1 \]=>")
+
 # The case that asked for it: a Lagrangian in a file, which calls
 # scmutils' velocities (compiled) with a local tuple that has none.  u
 # goes from the compiled frame to the line of the call.
@@ -891,6 +906,7 @@ command("u", "lagrangian.scm:4")
 command("q", "No return value", None)
 prompt()
 finish()
+screen(r"\n{90};at lagrangian\.scm:4\n")
 together(" subproblem being executed (marked by <!>):", "    (velocities local)",
          " at lagrangian.scm:4")
 

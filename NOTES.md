@@ -403,6 +403,15 @@ slower: 3000 definitions by eval take 430 to 440 ms before and 460 to
 machine idle). That is despite `positioning` in syntax.scm, which skips
 the notes outside a load; Windows measures the same, and a fix is
 pending.
+
+After an error the REPL writes `;at lag.scm:3`, as a note, when the
+innermost frame that has a location is near (the first 100
+subproblems, back to the evaluation the error came from). The line
+editor shows it as part of the error, before the restarts and its
+";Did you mean" (Windows writes ";Did you mean" first: it comes from
+rep.scm there). The search takes 12 ms at worst (150 interpreted
+frames, none located, with 35,500 pieces of scode from big.scm;
+Windows: 9 ms).
 ide.scm's definitions and frame locations (SLIME's M-. and frame
 sources) take source-location's: a procedure from a loaded file then
 has one location, the same as the definition ide.scm reads in the file,

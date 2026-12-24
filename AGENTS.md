@@ -118,9 +118,13 @@ output: `build/test`.
   scode again; they are kept in weak lists per file, since a table keyed
   by address is hashed again after every GC, and dropped when a band is
   restored. source-location (dbgutl.scm) looks them up for procedures,
-  scode and frames, and the debugger shows ` at file.scm:12`. Code typed
-  at the REPL has none, nor .bin and .com files (sf and the compiler are
-  MIT's, compiled). The same as on Windows but for "macOS port:".
+  scode and frames, and the debugger shows ` at file.scm:12`. After an
+  error's report, rep.scm's make-repl-message writes `;at file.scm:3`:
+  condition-source-line, the innermost of the first 100 interpreted
+  subproblems with a location (its reductions too, so an error in a
+  primitive names the line that called it). Code typed at the REPL has
+  none, nor .bin and .com files (sf and the compiler are MIT's,
+  compiled). The same as on Windows but for "macOS port:".
 - **A setting of the line editor** is in three places of
   `line-edit.scm`: `default-settings`, `settings-environment` (what the
   settings file calls) and `setting-names` (what `(line-editor 'NAME
