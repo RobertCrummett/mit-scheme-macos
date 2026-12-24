@@ -1,6 +1,6 @@
 #!/bin/sh
 # The tests: "make check" runs the quick ones (this port's checks, the
-# REPL in a terminal, scripts), "make test" all of them, with MIT
+# REPL in a terminal, what editors get, scripts), "make test" all of them, with MIT
 # Scheme's own tests (about a minute).  They run on copies in
 # build/test, where each part's output is.
 #
@@ -39,6 +39,17 @@ then
 else
   status=1
   tail -20 "$work/repl.log"
+fi
+
+echo "== editors: SWANK for SLIME, --emacs, pipes, comint (tests/editors.py)"
+mkdir "$work/editors"
+if python3 "$root/tests/editors.py" "$work/editors" "$bin/mit-scheme" "$bin/mechanics" \
+     > "$work/editors.log" 2>&1
+then
+  tail -1 "$work/editors.log"
+else
+  status=1
+  tail -20 "$work/editors.log"
 fi
 
 echo "== scripts"

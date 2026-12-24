@@ -341,8 +341,10 @@ font (ₕ ₖ ₗ ₘ ₙ ₚ ₛ ₜ, 0.3 to 1 cell wide), none wider than a ce
 
 `make check` (seconds): `tests/macos.scm` (compiled code in both views,
 the built-in files, names that are not ASCII, scmutils, graphics),
-`tests/repl.py` (the REPL in a pseudo-terminal), scripts and each
-message above (`tests/run.sh`). `make test` adds MIT Scheme's tests, run on a copy in
+`tests/repl.py` (the REPL in a pseudo-terminal), `tests/editors.py`
+(what SLIME gets over SWANK from `src/runtime/swank.scm`, and xscheme.el,
+pipes and Emacs's comint), scripts and each message above
+(`tests/run.sh`). `make test` adds MIT Scheme's tests, run on a copy in
 `build/test`: 95 of 96 test files pass. `microcode/test-flonum-except`
 fails its trap cases because Apple's cores do not trap on
 floating-point exceptions. `make test` also runs `tests/build.sh` (alone:
