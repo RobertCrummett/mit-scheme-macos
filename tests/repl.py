@@ -411,6 +411,43 @@ if not re.match(r"\(\{1\}car\{\} \(\{1;34\}let(\{\} | )\{1\}loop\{\} \(\($", got
     sys.exit("the colours of an unfinished let: %s" % got)
 finish()
 
+# The cursor on a parenthesis or bracket shows it and its match, from
+# either end; just after a closing one, the opening one.  Those in a
+# string, a comment, #\( or |a(| do not count, and one with no match is
+# left alone.  Ctrl-G leaves each line.
+def keys(text):
+    # Type TEXT; the input as drawn then.
+    send(text); idle(0.4)
+    return drawn(everything)
+
+def parens(text, *steps):
+    # Type TEXT, then each step's keys; each is drawn as its pattern.
+    for typed, pattern in [(text, steps[0])] + list(zip(steps[1::2], steps[2::2])):
+        got = keys(typed)
+        if not re.fullmatch(pattern.replace("{", r"\{").replace("}", r"\}"), got):
+            sys.exit("the parentheses of %r after %r: %s" % (text, typed, got))
+    send("\x07"); expect(rb";Quit!"); prompt()
+
+right = lambda n: "\x1b[C" * n
+start(mit_scheme)
+prompt()
+parens("(+ 1 (* 2 3))", r"{7}\({1}\+{} {33}1{} \({1}\*{} {33}2{} {33}3{}\)\)",
+       "\x1b[H", r"{7}\({1}\+{} {33}1{} \({1}\*{} {33}2{} {33}3{}\){7}\)",
+       right(5), r"\({1}\+{} {33}1{} {7}\({1}\*{} {33}2{} {33}3{7}\){}\)",
+       right(5), r"\({1}\+{} {33}1{} \({1}\*{} {33}2{} {33}3{}\)\)",
+       right(1), r"\({1}\+{} {33}1{} {7}\({1}\*{} {33}2{} {33}3{7}\){}\)")
+plain = r'\({1}list{} {32}"\("{} {33}#\\\({} {36}\'\|a\(\|{} {33}1{}\)'
+parens('(list "(" #\\( \'|a(| 1)', r'{7}' + plain[:-4] + r'{}\)',
+       "\x1b[H", r'{7}' + plain[:-4] + r'{7}\)',
+       right(7), plain, right(5), plain, right(5), plain)
+parens("(car '(1))", r"{7}\({1}car{} {36}'{}\({33}1{}\)\)")
+parens("(car (cdr x)", r"\({1}car{} {7}\({1}cdr{} x\)",
+       "\x1b[H", r"\({1}car{} \({1}cdr{} x\)",
+       right(5), r"\({1}car{} {7}\({1}cdr{} x{7}\)")
+parens("[1 (2)]", r"{7}\[{33}1{} \({33}2{}\)\]", "\x1b[H", r"{7}\[{33}1{} \({33}2{}\){7}\]")
+parens("#\\", r"{33}#\\")
+finish()
+
 # A key is drawn at once, in the styles the text had (what was typed
 # takes the style before it); then the text is analysed, and drawn again
 # if that changes its styles.  Keys typed ahead are drawn once.

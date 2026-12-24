@@ -172,6 +172,10 @@ runs from uncompiled files died about half the time before the fixes.
   set it from the value register with its type tag.
 - **fasdump** used memory after freeing it, and crashed while syntaxing
   the compiler.
+- **string-search-forward** (`runtime/string.scm`), given a start but no
+  end, checked the start against the missing end: any start but 0 was
+  out of range. The line editor's analysis met it at a name in bars,
+  `|a(|`. (Not a crash; the Windows port has the same fix.)
 
 ## Graphics
 

@@ -97,6 +97,9 @@ or saves the picture; from Scheme,
     Ctrl-G       stops a computation (Ctrl-C asks what to do)
     Ctrl-D       on an empty line, exits
 
+With the cursor on a parenthesis, it and its match are shown in reverse
+video; just after a closing one, its opening one.
+
 Several forms entered at once (on one line, or with Ctrl-J between
 lines) run as one: only the last one's value is shown, and an error
 stops the rest. Sent or pasted text (vim-slime) runs line by line.
