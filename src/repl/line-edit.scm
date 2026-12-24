@@ -723,6 +723,32 @@
 	  (set! styled-environment environment)))
     styled-styles))
 
+;; Styles for TEXT without the analysis: those of the text last analysed,
+;; moved with the edit.  What is before and after the edit keeps its
+;; style, and what was typed takes the style of the character before.
+(define (carried-styles text)
+  (if (or (not styled-text)
+	  (not (eq? (nearest-repl/environment) styled-environment)))
+      (text-styles text)
+      (let* ((old styled-text)
+	     (n (string-length text))
+	     (m (string-length old))
+	     (same (lambda (i j) (char=? (string-ref text i) (string-ref old j))))
+	     (before (let loop ((i 0))
+		       (if (and (< i n) (< i m) (same i i)) (loop (+ i 1)) i)))
+	     (after (let loop ((i 0))
+		      (if (and (< i (- n before)) (< i (- m before))
+			       (same (- n i 1) (- m i 1)))
+			  (loop (+ i 1))
+			  i)))
+	     (styles (make-vector n #f)))
+	(subvector-move-left! styled-styles 0 before styles 0)
+	(subvector-move-left! styled-styles (- m after) m styles (- n after))
+	(do ((i before (+ i 1)))
+	    ((= i (- n after)))
+	  (if (> i 0) (vector-set! styles i (vector-ref styles (- i 1)))))
+	styles)))
+
 (define (forget-styles!)		;when what names are may have changed
   (forget-derived-stages!)
   (set! styled-text #f))
@@ -1145,10 +1171,13 @@
 		  (loop (+ end 1) #f acc)
 		  (reverse acc)))))))
 
-    (define (render! show-match?)
+    ;; QUICK?: in the styles of the text last analysed (carried-styles).
+    (define (render! show-match? #!optional quick?)
       (let* ((w (- (terminal-width port) 1))
 	     (hl (and show-match? (matching-open buf pt)))
-	     (styles (text-styles buf))
+	     (styles (if (and (not (default-object? quick?)) quick?)
+			 (carried-styles buf)
+			 (text-styles buf)))
 	     (pieces '())
 	     (runs '())			;of the row: (style-name . string)
 	     (rows '())
@@ -1232,6 +1261,7 @@
 	(set! region-rows row)
 	(out (apply string-append (reverse pieces)))
 	(set! drawn-rows (reverse rows))
+	(set! drawn-styles styles)
 	(flush-output port)))
 
     ;; Leave the cursor on a fresh line below the region.
@@ -1417,6 +1447,17 @@
 
     ;; -- the key loop --
 
+    ;; After a key, drawn at once in the styles the text had; then, unless
+    ;; another key has come, the text is analysed and drawn again if that
+    ;; changes its styles.  The analysis of a long text takes longer than a
+    ;; key should (NOTES.md, "Names").
+    (define drawn-styles #f)
+    (define (redraw!)
+      (render! #t #t)
+      (if (and (not (key-ready? port))
+	       (not (equal? (text-styles buf) drawn-styles)))
+	  (render! #t)))
+
     (define (newline! sent?)
       ;; SENT?: the break came in sent text, which has its own indentation.
       (insert! (string #\newline))
@@ -1542,7 +1583,7 @@
 		 (or result
 		     (if (key-ready? port)
 			 (loop #f now)
-			 (begin (render! #t) (loop #t now))))))))))))
+			 (begin (redraw!) (loop #t now))))))))))))
      (lambda ()
        ;; Left by ^G, an error, ...: put the cursor below the input.
        (if (not done?)

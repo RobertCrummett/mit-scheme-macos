@@ -209,6 +209,23 @@ screen redrawn, over the whole definition typed at 20 ms a key, the mean
 is 6.6 ms, the median 6.0 ms and 95% are under 12.5 ms; on its last line,
 14 ms (5 ms without the colours of names).
 
+A longer form costs more: at the end of one of 62 (122) lines, the
+analysis takes 4.3 ms (7 ms) busy and 19 ms (28 ms) after 100 ms idle. So
+a key is drawn at once, in the styles the text had (those of the text last
+analysed, moved over the edit; what was typed takes the style of the
+character before it), and then, unless another key has come, the text is
+analysed and drawn again if its styles changed: mostly they have not.
+Keys that come while the editor is busy are taken together and drawn
+once, so typing ahead does not lag. Typing the last two lines of such a
+form, the median from a key to the screen went from 24 ms (37 ms) to 10
+ms (19 ms) at a key every 100 ms, and from 17 ms (17.5 ms) to 5 ms (5 ms)
+at one every 20 ms; 95% of the keys had their final colours within 29 ms
+(63 ms), against 60 ms (73 ms) before. Fifty keys at once now cost two
+drawings, not one: 39 ms (60 ms) to the last, against 32 ms (54 ms).
+Restricting the analysis to the top-level form around the cursor would
+not help: such an input is one form. The rare long pause (300 ms in the
+122-line form) is a garbage collection.
+
 **Settings at the prompt.** `(line-editor NAME ARGUMENT ...)` calls the
 settings file's procedure NAME on a copy of the settings last applied,
 and applies the copy, at once; when the file changes, its settings

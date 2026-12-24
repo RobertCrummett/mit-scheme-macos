@@ -411,6 +411,25 @@ if not re.match(r"\(\{1\}car\{\} \(\{1;34\}let(\{\} | )\{1\}loop\{\} \(\($", got
     sys.exit("the colours of an unfinished let: %s" % got)
 finish()
 
+# A key is drawn at once, in the styles the text had (what was typed
+# takes the style before it); then the text is analysed, and drawn again
+# if that changes its styles.  Keys typed ahead are drawn once.
+start(mit_scheme)
+prompt()
+send("(ca"); idle(0.5)
+mark = len(everything)
+send("r"); idle(0.5)
+renders = [drawn(b"\x1b[?25l" + r) for r in everything[mark:].split(b"\x1b[?25l")[1:]]
+if renders != ["(car", "({1}car"]:
+    sys.exit("a key, drawn at once and then coloured: %r" % renders)
+mark = len(everything)
+send(" '(1 2))"); idle(0.5)
+renders = everything[mark:].count(b"\x1b[?25l")
+if renders > 2:
+    sys.exit("keys typed ahead were drawn %d times" % renders)
+send("\r"); expect(rb";Value"); prompt()
+finish()
+
 # Settings changed at the prompt, for the session: a style, the styles
 # shown in their colours, mistakes.  The session is shown again in the
 # new style: none is left in the old one.
