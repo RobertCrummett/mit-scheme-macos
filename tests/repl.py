@@ -109,19 +109,28 @@ class Terminal:
             elif char >= " ": self.put(char)
             i += 1
         return answer
-    def resize(self, rows, columns):
+    def resize(self, rows, columns, like_wezterm=False):
         # Rows are cut or filled out, not wrapped anew; when there are
-        # fewer, those above the cursor go to the scrollback.
+        # fewer, those above the cursor go to the scrollback.  WezTerm
+        # drops blank rows below the cursor first, then puts rows from the
+        # top in the scrollback, the cursor's too (it stays in the top
+        # row), and when there are more, takes rows back from it.
         fit = lambda cells: (cells + self.blank())[:columns]
+        blank = lambda cells: all(char == " " for char, _ in cells)
         self.columns = columns
         self.scrollback = [fit(cells) for cells in self.scrollback]
         screen = [fit(cells) for cells in self.screen]
         while len(screen) > rows:
-            if self.row > 0:
+            if like_wezterm and self.row < len(screen) - 1 and blank(screen[-1]):
+                screen.pop()
+            elif self.row > 0 or like_wezterm:
                 self.scrollback.append(screen.pop(0))
-                self.row -= 1
+                self.row = max(0, self.row - 1)
             else:
                 screen.pop()
+        while like_wezterm and len(screen) < rows and self.scrollback:
+            screen.insert(0, self.scrollback.pop())
+            self.row += 1
         self.rows = rows
         self.screen = screen + [self.blank() for _ in range(rows - len(screen))]
         self.column, self.wrap_due = min(self.column, columns - 1), False
@@ -206,6 +215,11 @@ def idle(seconds):
     while time.time() < end:
         if select.select([fd], [], [], max(0, end - time.time()))[0]:
             take(os.read(fd, 65536))
+
+def resize(rows, columns, like_wezterm=False):
+    # The window changes size; the program is told (SIGWINCH).
+    terminal.resize(rows, columns, like_wezterm)
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
 
 def finish():
     global everything
@@ -407,7 +421,7 @@ def drawn(before):
 def prompt():
     # Wait for an empty prompt: the editor is reading keys.  (Keys sent
     # before are echoed by the terminal, which the REPL does not know of.)
-    expect(rb"(\]=>|error>) (\x1b\[0m)?\r\x1b\[\d+C\x1b\[\?25h", raw=True)
+    expect(rb"(\]=>|error>) (\x1b\[0m)?(\x1b\[K)?\r\x1b\[\d+C\x1b\[\?25h", raw=True)
 
 def colours(text, pattern, after=None):
     # Enter TEXT; it was drawn as PATTERN; wait for AFTER, then the prompt.
@@ -499,27 +513,62 @@ if renders > 2:
 send("\r"); expect(rb";Value"); prompt()
 finish()
 
-# An input taller than the window: a key writes only the rows that
-# changed, and the rows that have scrolled off are left alone, not drawn
-# again under the window into the scrollback at every key.  After Enter
-# each row is there once, in order.
+# An input taller than the window fills it, and the rows shown follow
+# the cursor, as an editor shows a file: none of it reaches the
+# scrollback until Enter writes it there, once and in order, and a key
+# writes only the rows that changed.  Up to the first row, a row above
+# the window edited on the way, and down to the end, a row added there
+# and taken away:
 ROWS = 40
 start(mit_scheme)
 ROWS = 60
 prompt()
-send("(list 'first-row" + "".join("\r'row-%d" % i for i in range(2, 81))); idle(2)
+tall = "(list 'first-row" + "".join("\r'row-%d" % i for i in range(2, 81))
+send(tall); idle(2)
 mark = len(everything)
-for key in " 'last\r'extra" + "\x7f" * 7:      # a row added, and taken away
-    send(key); idle(0.1)
+for key in ["\x1b[A"] * 59 + ["Q"] + ["\x1b[A"] * 20:   # Q on 'row-21
+    send(key); idle(0.05)
+top_row = re.sub(r"\{[0-9;]*\}", "", terminal.line(terminal.screen[0]))
+for key in ["\x1b[B"] * 79 + ["\x1b[F"] + list(" 'last\r'extra") + ["\x7f"] * 7:
+    send(key); idle(0.05)
 widest = max(len(d) for d in everything[mark:].split(b"\x1b[?25l"))
 send(")\r"); expect(rb";Value"); prompt()
 text = re.sub(r"\{[0-9;]*\}", "", terminal.text())
 rows = [int(n) for n in re.findall(r"'row-(\d+)", text)]
-if (text.count("(list 'first-row") != 1 or rows != list(range(2, 81))
+if ("(list 'first-row" not in top_row or text.count("(list 'first-row") != 1
+        or rows != list(range(2, 81)) or "'row-21Q\n" not in text
         or "'row-80 'last\n" not in text or "'extra" in text):
     sys.exit("a long input in a short window, after Enter:\n" + text[-1500:])
-if widest > 600:
+if widest >= 300:
     sys.exit("a key in a long input wrote %d bytes" % widest)
+# The window changes size under it, here as WezTerm's does: shorter, with
+# the cursor in the top row, so that rows go into the scrollback, and
+# then taller, so that they come back with lines above them.  The input
+# is drawn again in the window: the rows of it that came back are
+# written over, and the lines above are left, the scrollback as it was.
+send(tall); idle(2)
+for _ in range(39):
+    send("\x1b[A"); idle(0.05)
+before = len(terminal.scrollback)
+def shows(first, cursor):
+    # The window's rows are the input's from 'row-FIRST on, the cursor on
+    # 'row-CURSOR.
+    found = [re.search(r"'row-(\d+)", terminal.line(cells)) for cells in terminal.screen]
+    numbers = [int(m.group(1)) if m else None for m in found]
+    if numbers != list(range(first, first + terminal.rows)) or numbers[terminal.row] != cursor:
+        sys.exit("after a resize to %d rows, the window shows rows %s, the cursor on %s:\n%s"
+                 % (terminal.rows, numbers, numbers[terminal.row], terminal.text()[-3000:]))
+resize(30, 100, like_wezterm=True); idle(0.5); shows(41, 41)
+resize(50, 100, like_wezterm=True); idle(0.5); shows(31, 41)
+if len(terminal.scrollback) != before:
+    sys.exit("a resize under a long input took the scrollback from %d rows to %d"
+             % (before, len(terminal.scrollback)))
+send("Z\x1b[F)\r"); expect(rb";Value"); prompt()
+text = re.sub(r"\{[0-9;]*\}", "", terminal.text())
+rows = [int(n) for n in re.findall(r"'row-(\d+)", text)]
+if (text.count("(list 'first-row") != 2 or rows != list(range(2, 81)) * 2
+        or "'row-41Z)\n" not in text):
+    sys.exit("a long input in a window resized, after Enter:\n" + text[-1500:])
 finish()
 
 # Settings changed at the prompt, for the session: a style, the styles
@@ -636,11 +685,6 @@ finish()
 # Once the window has changed size, where the rows are is not known (a
 # terminal may wrap them anew): a new style shows the session again, at
 # the new width.
-def resize(rows, columns):
-    # The window changes size; the program is told (SIGWINCH).
-    terminal.resize(rows, columns)
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
-
 start(mit_scheme)
 prompt()
 colours("(make-string 70 #\\w)", r"\(", rb";Value")

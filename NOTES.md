@@ -241,9 +241,36 @@ scrollback once more each time: 80 lines typed in a 40-row window, then
 shows its scrollback). Now there is one. With 40 keys at a key every
 100 ms in a 40-row window, the median from a key to the screen went from
 23 ms (25 ms) to 8 ms (13 ms) at 62 (122) lines; in a window of 130
-rows, which both fit, from 23 ms (24 ms) to 8 ms (15 ms). A cursor
-moved above the window's top row cannot be shown there: then the input
-is drawn whole, from its first row, as before.
+rows, which both fit, from 23 ms (24 ms) to 8 ms (15 ms).
+
+An input taller than the window fills it, and the rows shown follow the
+cursor, as an editor shows a file (as in the Windows port): the view
+moves with lines inserted at the window's top (ESC [ L) or deleted below
+its first row (ESC [ M), which is then written again, because WezTerm
+puts lines deleted at the top row into its scrollback. None of the input
+reaches the scrollback until it is left (Enter, ^G, an error), when it
+is written once, whole, from the window's top. Up through 80 lines in a
+40-row window, a row above the window edited on the way, and down again
+(167 keys, one every 60 ms): the widest drawing was 94 bytes (2214
+before), the median 50; the median from a key to the screen 3.4 ms (9.5
+ms); the first row was in the scrollback once (82 times), which had 10
+rows before Enter (3290). In WezTerm too, each row once, in order.
+
+When the window changes size, the editor is woken (SIGWINCH interrupts
+its wait for a key) and draws the input again in the window. A terminal
+puts the lines a window loses at its top into the scrollback; WezTerm's
+takes lines back when the window grows, and when it shrinks with the
+cursor in the top rows, the cursor's line goes too, the cursor staying
+in the top row. So the editor asks where the cursor is (ESC [ 6 n),
+counts the input's rows the terminal put in the scrollback, writes over
+those it takes back, and leaves the lines above them. In WezTerm, with
+80 lines in 40 rows, 10 rows fewer then 20 more, or with the cursor in
+the top row 10 fewer then 10 more: the scrollback is as it was before,
+and after Enter each row is there once, in order (drawn again from the
+view's top instead, 10 rows were there twice). Rows a terminal puts in
+the scrollback and does not take back stay there, as `tests/repl.py`'s
+does with the cursor low in the window. A resize writes the window, 0.8 to 1.4 kB, in
+8 to 15 ms; 60 sizes in 1.2 s (a drag) cost 59 drawings.
 
 **The debugger** writes through `write-styled` and
 `call-with-styled-output` (`runtime/usrint.scm`), the Windows port's

@@ -75,9 +75,12 @@ output: `build/test`.
   (the editor's drawing, cursor moves) with `write-unrecorded`; the
   editor records the rows it drew when a line is entered. Each drawing
   of the input writes only the rows that changed and none above the
-  window's top (`write-rows!`); whatever writes over the input some
-  other way must set `drawn-screen` to #f, so the next drawing is whole,
-  as `leave-region!` and Ctrl-L do. A repaint in
+  window's top (`write-rows!`); one taller than the window is a view of
+  it (`view-top`, `view-rows`), moved by deleting lines below the
+  window's first row, never at it (WezTerm keeps those), and drawn again
+  after a resize from where the cursor is (`redraw-view!`). Whatever
+  writes over the input some other way must set `drawn-screen` to #f,
+  so the next drawing is whole, as `leave-region!` and Ctrl-L do. A repaint in
   place works out where each row is from the record and the cursor's
   position (ESC [ 6 n), so the record must hold every character that
   reached the terminal, and `recorded-rows` must wrap them as a terminal
