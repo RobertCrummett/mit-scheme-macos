@@ -157,8 +157,12 @@ check_script (const char * name)
   f = (fopen (name, "r"));
   if (f == 0)
     {
-      outf_fatal ("%s: can't run %s: %s\n",
-		  (program_basename ()), name, (strerror (errno)));
+      if (errno == ENOENT)
+	outf_fatal ("%s: can't find %s: file does not exist.\n",
+		    (program_basename ()), name);
+      else
+	outf_fatal ("%s: can't run %s: %s\n",
+		    (program_basename ()), name, (strerror (errno)));
       termination_usage_error ();
     }
   fclose (f);
@@ -167,33 +171,29 @@ check_script (const char * name)
 /* What MIT's scmutils release in src/scmutils is called.  */
 #define SCMUTILS_VERSION "20230902"
 
+/* As the Windows port's, but that options come in any order here.  */
 void
 print_help (void)
 {
+  outf_console ("Usage: %s [OPTION ...] [FILE [ARG ...]]\n", (program_basename ()));
   outf_console ("\
-Usage: mit-scheme [OPTION ...] [FILE [ARG ...]]\n\
 \n\
-  mit-scheme               the REPL\n\
-  mechanics                the REPL with scmutils (SICM); a link to mit-scheme\n\
-  mit-scheme FILE ARG ...  run FILE, with the ARGs as (command-line-arguments);\n\
-                           on an error, prints FILE:LINE: message and exits 14\n\
+  mit-scheme                the REPL\n\
+  mit-scheme hello.scm a b  run hello.scm; (command-line-arguments) is (\"a\" \"b\")\n\
+  mechanics                 the REPL with scmutils, for SICM\n\
 \n\
-Options, in any order before FILE:\n\
-  --load FILE ...    load the FILEs, then start the REPL\n\
-  --eval EXPR ...    evaluate the EXPRs, then start the REPL\n\
-  --args ARG ...     add the ARGs to (command-line-arguments)\n\
-  --quiet            no banner; reading a pipe or file, an error exits with 14\n\
+Options:\n\
+  --load FILE ...    load the files, then start the REPL\n\
+  --eval EXPR ...    evaluate the expressions, then start the REPL\n\
+  --no-init-file     don't load ~/.scheme.init\n\
+  --quiet            no banner and no goodbye\n\
   --debug            on an error in a script or with --quiet, enter the REPL\n\
-  --no-init-file     do not load ~/.scheme.init\n\
-  --heap BLOCKS      more memory, in 8 KB blocks: --heap 200000 adds 1.6 GB\n\
+  --heap BLOCKS      memory for objects, in blocks of 1024 words (8 KB)\n\
+  --version          the version\n\
   --lsp              a language server for editors, on stdin and stdout\n\
-  --version, --help\n\
-Also: --band FILE, --library PATH, --stack BLOCKS, --interactive, --emacs.\n\
+Also: --band FILE, --library DIR, --stack BLOCKS, --args ARG ..., -- ARG ...\n\
 \n\
-Example: mechanics orbit.scm 0.1\n\
-  (or ./orbit.scm 0.1, if its first line is #!/usr/bin/env mechanics)\n\
-In the REPL, (help) shows how to explore: (apropos \"name\"), (pa procedure),\n\
-(pp procedure), and in mechanics (source 'name).\n");
+In the REPL, (help) shows ways to explore: (pp x), (pa f), (apropos \"name\").\n");
   outf_flush_console ();
 }
 

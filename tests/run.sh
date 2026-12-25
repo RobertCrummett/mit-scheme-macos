@@ -211,6 +211,8 @@ printf '#!/usr/bin/env mechanics\n(lagrange-equation 1)\n' > "$s/slip.scm"
 head -c 4096 /dev/zero > "$s/bad.com"
 check help-usage 0 'Usage: mit-scheme [OPTION ...] [FILE [ARG ...]]' \
   sh -c "\"$bin/mit-scheme\" --help | head -1"
+check help-usage-mechanics 0 'Usage: mechanics [OPTION ...] [FILE [ARG ...]]' \
+  sh -c "\"$bin/mechanics\" --help | head -1"
 check help-explore 0 '1' sh -c "\"$bin/mit-scheme\" --help | grep -c '(help) shows'"
 check version 0 'MIT/GNU Scheme 12.1, with scmutils 20230902 (as mechanics), for macOS on Apple silicon' \
   "$bin/mit-scheme" --version
@@ -231,7 +233,7 @@ check band-variable 1 "mit-scheme: can't find nosuch.com (MITSCHEME_BAND) in $li
   env MITSCHEME_BAND=nosuch.com "$bin/mit-scheme" exit.scm
 check band-variable-path 1 "mit-scheme: can't read /nonexistent/x.com (MITSCHEME_BAND): No such file or directory" \
   env MITSCHEME_BAND=/nonexistent/x.com "$bin/mit-scheme" exit.scm
-check no-script 1 "mit-scheme: can't run nosuch.scm: No such file or directory" \
+check no-script 1 "mit-scheme: can't find nosuch.scm: file does not exist." \
   "$bin/mit-scheme" nosuch.scm
 check folder-script 1 "mit-scheme: can't run .: it is a folder" "$bin/mit-scheme" .
 # The line where it happened, in a procedure that a file defines.

@@ -96,7 +96,7 @@ error. Before Scheme starts (exit code 1), from the microcode:
 
     mit-scheme: unknown option --lod; did you mean --load? (see mit-scheme --help)
     mit-scheme: can't load the band built in: the heap is too small for it: give a larger --heap, or none
-    mit-scheme: can't run nosuch.scm: No such file or directory
+    mit-scheme: can't find nosuch.scm: file does not exist.
 
 The closest options are those within two edits, or that the word
 begins (`option.c`). `--help` and `--version` print and exit at once,
