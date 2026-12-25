@@ -196,7 +196,7 @@ USA.
 		   (write-string message port)
 		   (newline port))
 		 (begin
-		   (message cmdl)		;a cmdl message: "Aborting!: out of memory"
+		   (message cmdl)		;a cmdl message
 		   (fresh-line (console-i/o-port))))
 	     (exit 14))))))
 

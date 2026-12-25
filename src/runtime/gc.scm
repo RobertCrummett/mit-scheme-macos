@@ -130,15 +130,17 @@ USA.
 	 ((ucode-primitive string-length 1) gc-boot-death-message))
 	((ucode-primitive exit-with-value 1) #x14))
       (abort->nearest
-       (cmdl-message/append
-	(cmdl-message/note
-	 "Aborting!: out of memory (for more, start Scheme with --heap 200000)")
-	;; Clean up whatever possible to avoid a reoccurrence.
-	(cmdl-message/active
-	 (if (nearest-cmdl/batch-mode?)
-	     (lambda (port)
-	       (newline port)
-	       (exit 'gc-out-of-space))
+       (if (nearest-cmdl/batch-mode?)
+	   ;; macOS port: in a script, or in batch mode, as any abort there:
+	   ;; one line, "FILE:LINE: out of memory; ...", and the exit code 14
+	   ;; (abort-exit in runtime/command-line.scm).  At a terminal, the
+	   ;; REPL says it.
+	   "out of memory; try a larger --heap."
+	   (cmdl-message/append
+	    (cmdl-message/note
+	     "Aborting!: out of memory (for more, start Scheme with --heap 200000)")
+	    ;; Clean up whatever possible to avoid a reoccurrence.
+	    (cmdl-message/active
 	     (lambda (port)
 	       port
 	       (with-gc-notification! #t gc-clean))))))))

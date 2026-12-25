@@ -120,7 +120,9 @@ An abort (`;Aborting!: maximum recursion depth exceeded`) ends them
 too, as `FILE:LINE: Aborting!: …` with 14: the script runs inside the
 level-1 REPL, which the abort would start again, reading the console
 (`batch-abort-handler` in `runtime/rep.scm`; reset when a band starts,
-whose first act is an abort). `--debug` starts the error REPL instead. MIT's list of restarts is one
+whose first act is an abort). Running out of memory there is one line
+too, `FILE:LINE: out of memory; try a larger --heap.`, with 14
+(`gc.scm`). `--debug` starts the error REPL instead. MIT's list of restarts is one
 line, of at most three (`condition-restarts-message` in
 `runtime/rep.scm`). `(help)`, in
 `repl/line-edit.scm`, lists `apropos`, `pa`, `pp`, `source` (mechanics)
