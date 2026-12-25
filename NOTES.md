@@ -561,7 +561,7 @@ gives `^G` before `;Quit!`, as upstream on Linux.
 
 ## Tests
 
-`make check` (seconds): `tests/macos.scm` (compiled code in both views,
+`make check` (about a minute): `tests/macos.scm` (compiled code in both views,
 the built-in files, names that are not ASCII, scmutils, graphics),
 `tests/repl.py` (the REPL in a pseudo-terminal), `tests/editors.py`
 (what SLIME gets over SWANK from `src/runtime/swank.scm`, and xscheme.el,

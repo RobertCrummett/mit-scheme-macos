@@ -24,8 +24,8 @@ You need Apple's command line tools (`xcode-select --install`). In this
 folder:
 
     make            # build/mit-scheme and build/mechanics, about 2 minutes
-    make check      # a quick test, a few seconds
-    make test       # all the tests, about a minute
+    make check      # a quick test, about a minute
+    make test       # all the tests, about two minutes
     make install    # into /usr/local/bin (PREFIX=... for elsewhere)
     make uninstall  # out of there again (the same PREFIX=...)
     make dist       # build/mit-scheme-12.1-macos-arm64.tar.gz, to give away

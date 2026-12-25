@@ -8,8 +8,8 @@ README.md is for users, NOTES.md for maintainers.
 
     make              build: about 2 min from nothing, as long after a change
                       to the runtime or compiler, seconds after one to C code
-    make check        quick tests, seconds
-    make test         all tests, about a minute; 95/96 upstream files pass
+    make check        quick tests, about a minute
+    make test         all tests, about two minutes; 95/96 upstream files pass
     make check-build  that wrong ways to build stop at once with one clear
                       line (tests/build.sh; make test runs it too)
     make bench        start-up and scmutils timings
