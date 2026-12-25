@@ -462,8 +462,9 @@ when the file was loaded by the same name.
 
 ## The editors' servers
 
-`src/repl/ide.scm` (what SLIME, SLY and the language server ask:
-definitions, arglists, documentation, completions), `ide-check.scm` (a
+`src/repl/ide.scm` (what SLIME, SLY, the language server and the
+REPL's Tab, Shift-Tab and `(source 'name)` ask: definitions, arglists,
+documentation, completions), `ide-check.scm` (a
 reader of its own and a static check) and `lsp.scm` (the language
 server, `--lsp`) are the Windows port's, byte for byte but for the last
 section of `lsp.scm`: here a path in a URI is as it is, with / only, and

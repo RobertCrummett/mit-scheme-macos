@@ -27,8 +27,8 @@ output: `build/test`.
   plus `settings.scm`; `src/graphics`, `src/repl` (the line editor,
   `line-edit.scm`; `names.scm` finds what each name is, `styles.scm`
   how a style looks, `screen.scm` records the session and shows it again
-  when the styles change; `ide.scm` what the editors' servers ask, with
-  `ide-system.scm` this system's part of it; `lsp.scm` the language
+  when the styles change; `ide.scm` what the editors' servers and the
+  REPL share, with `ide-system.scm` this system's part of it; `lsp.scm` the language
   server, `--lsp`, with `ide-check.scm`, its reader and static check;
   `slynk.scm` SLY's server), `src/bands` this port's parts.
 - `tests/run.sh` drives the tests; `tests/macos.scm` holds this port's
@@ -69,13 +69,14 @@ output: `build/test`.
   characters that are not ASCII ("My Projects/año θ"). Quote every
   absolute path in a recipe or script; the checks run the program from
   "my dé θ".
-- **Shared files**: `src/repl/ide.scm`, `ide-check.scm`, `lsp.scm` and
-  `slynk.scm`, `src/runtime/swank.scm`, and `tests/common.py`,
-  `lsp.py`, `editors.py`, `sly.py`, `conjure.py`, `geiser.py` and
-  `geiser-mit`, are the Windows port's, byte for byte but for the last
-  sections of `lsp.scm` (paths), `swank.scm` (Emacs's home) and `sly.py`
-  (Ctrl-C): change them there and copy them. What differs between the
-  systems is in those sections and `src/repl/ide-system.scm`.
+- **Shared with the Windows port**, byte for byte: `src/repl/ide.scm`,
+  `ide-check.scm`, `slynk.scm` and `names.scm`, and `tests/common.py`,
+  `editors.py`, `lsp.py`, `conjure.py`, `geiser.py` and `geiser-mit`;
+  and, but for their last sections, `src/repl/lsp.scm` (paths),
+  `src/runtime/swank.scm` (Emacs's home) and `tests/sly.py` (Ctrl-C).
+  What differs between the systems is in those sections and
+  `src/repl/ide-system.scm`. Keep them so: a change to one goes into
+  both ports.
 - Band code that is loaded, not compiled into the runtime, must call
   primitives with `make-primitive-procedure`, not `ucode-primitive`.
 - **Colours of names** (`src/repl/names.scm`) come from an analysis of
@@ -107,23 +108,27 @@ output: `build/test`.
   `call-with-styled-output` (`runtime/usrint.scm`). A port without the
   editor's operations turns these into plain writes, so the output is
   then exactly upstream's.
-- **SLIME**: src/runtime/swank.scm is the Windows port's but for its
-  last section (where Emacs's home is: HOME). It reports the :sigio
+- **Editors' core**: src/repl/ide.scm is what the editors' servers and
+  the REPL share: definitions (M-., go to definition, `(source 'name)`),
+  arglists (Shift-Tab, SLIME's and SLY's hints, signature help),
+  documentation and completions (Tab); ide-system.scm is this system's
+  part (the library's sources, built into the program, and the folder
+  of their copies).
+- **SLIME**: src/runtime/swank.scm (Emacs's home, in its last section,
+  is HOME). It reports the :sigio
   style, so SLIME's C-c C-c comes as a message, which swank looks for
   every 0.2 s while Scheme computes; SIGINT (C-c C-c in
   *inferior-lisp*) still enters the debugger. M-., who-calls, arglists
-  and a frame's source come from src/repl/ide.scm, the same on Windows;
-  ide-system.scm is this port's part. tests/editors.py is a SLIME
-  stand-in, the same on Windows.
-- **SLY**: src/repl/slynk.scm, Windows', byte for byte, is loaded by
+  and a frame's source come from ide.scm. tests/editors.py is a SLIME
+  stand-in.
+- **SLY**: src/repl/slynk.scm is loaded by
   install.scm into an environment extending swank.scm's package (its
   packets, debugger state and inspector), with its own loop: one thread,
   and a 200 ms timer while code runs, for output and C-c C-c, which
   comes on the connection (:sigio). SIGINT (comint's C-c C-c in
   *inferior-lisp*, Ctrl-C at a terminal) is ^G here (uxsig.c), which
   slynk's keyboard-interrupt handler turns into sly-db too.
-  tests/sly.py is a SLY stand-in, Windows' but for its end (SIGINT, where
-  Windows types Ctrl-C into a pseudoconsole).
+  tests/sly.py is a SLY stand-in.
 - **Editors on pipes**: where the console's output is not a terminal,
   mechanics writes values as MIT does (";Value: x", simplified), which
   Conjure and xscheme.el look for, and it gives Geiser's Scheme side its
