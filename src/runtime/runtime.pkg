@@ -5059,6 +5059,7 @@ USA.
 	  hist-select
 	  initial-hist
 	  note-renamed-position!
+	  positioning
 	  reclassify
 	  serror
 	  serror-ctx

@@ -400,12 +400,15 @@ pretty-printed) in mit-scheme takes 0.92 to 0.93 s before and 1.00 to
 1.01 s after, the least of five loads in one process (1.00 to 1.03 s
 and 1.10 to 1.11 s with a build running): 8 to 10% longer. The loaded
 code keeps 285 k words before, 462 to 528 k after (about 1.5 MB more;
-Windows: +5%, 1.5 MB). Code typed at the REPL is syntaxed 6 to 7%
-slower: 3000 definitions by eval take 430 to 440 ms before and 460 to
-470 ms after (the fastest and typical of five, runs alternated, the
-machine idle). That is despite `positioning` in syntax.scm, which skips
-the notes outside a load; Windows measures the same, and a fix is
-pending.
+Windows: +5%, 1.5 MB). Code typed at the REPL is syntaxed as fast as
+before, within a timer tick: 15,000 definitions by eval take 2.06 to
+2.13 s before (median 2.095) and 2.08 to 2.11 s after (median 2.105),
+in runs alternated with the machine idle. `positioning` in syntax.scm
+counts the forms load is giving positions for; while it is 0 a syntax
+reads no parameter and calls nothing for positions (syntax-positions is
+integrated). Before that it read a parameter for each syntax and called
+syntax-positions about 80 times, which cost 6 to 7% here (about 10 µs a
+definition) and about 1 µs on Windows.
 
 After an error the REPL writes `;at lag.scm:3`, as a note, when the
 innermost frame that has a location is near (the first 100
