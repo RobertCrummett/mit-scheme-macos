@@ -143,6 +143,11 @@ cat > "$s/dash.scm" <<'S'
 	  1))
 S
 check args-dash 0 '' sh -c "\"$bin/mit-scheme\" --args - x --load dash.scm > /dev/null"
+# The environment's variables, by names and with values that are not
+# ASCII, each split at its first = (as Windows checks since 42a9981c5).
+printf '(write (list (get-environment-variable "ΑΒΓ_CHECK") (get-environment-variable "X_CHECK")))\n' > "$s/env.scm"
+check environment-variables 0 '("καλή μέρα" "a=b")' \
+  env 'ΑΒΓ_CHECK=καλή μέρα' 'X_CHECK=a=b' "$bin/mit-scheme" env.scm
 # The program in a folder whose name is not ASCII and has a space finds
 # its bands, its files and its window program by its own name.
 moved="$work/my dé θ"
