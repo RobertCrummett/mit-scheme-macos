@@ -182,7 +182,9 @@ no banner and exits: with 0 at its end, with the status it gives to
 or running out of memory), whose message goes to standard error with the file and line, as
 `orbit.scm:12: Unbound variable: lagrange-equation; did you mean Lagrange-equations or Lagrange-equations-1?`:
 the line where it happened, inside a procedure if a file defined it.
-`--debug` (before FILE) starts MIT's error REPL instead.
+`--debug` (before FILE) starts MIT's error REPL instead. A mistake in
+the command line, as an unknown option or a FILE that is not there,
+exits with 1.
 `(command-line-arguments)` is the list of ARGs. A first line
 `#!/usr/bin/env mechanics` makes FILE a command of its own.
 
