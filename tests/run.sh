@@ -275,15 +275,15 @@ check byte-order-mark-load 0 'bom' "$bin/mit-scheme" --quiet --load bom.scm --ev
 printf '(define (f n) (+ 1 (f n)))\n(f 0)\n(display "after")\n' > "$s/deep.scm"
 check stack-overflow 14 'deep.scm:2: Aborting!: maximum recursion depth exceeded' \
   "$bin/mit-scheme" deep.scm
-check batch-stack-overflow 14 ';Aborting!: maximum recursion depth exceeded' \
+check batch-stack-overflow 14 'mit-scheme: Aborting!: maximum recursion depth exceeded' \
   sh -c "\"$bin/mit-scheme\" --quiet < deep.scm"
 # So does running out of memory, also with 14.
 printf ';;; Too much for --heap 100:\n(define l (iota 1000000))\n' > "$s/oom.scm"
 check out-of-memory 14 'oom.scm:2: out of memory; try a larger --heap.' \
   "$bin/mit-scheme" --heap 100 oom.scm
-check batch-out-of-memory 14 ';out of memory; try a larger --heap.' \
+check batch-out-of-memory 14 'mit-scheme: out of memory; try a larger --heap.' \
   sh -c "\"$bin/mit-scheme\" --heap 100 --quiet < oom.scm"
-check batch-error 14 ';The object 5, passed as the first argument to car, is not the correct type.' \
+check batch-error 14 'mit-scheme: The object 5, passed as the first argument to car, is not the correct type.' \
   sh -c "echo '(car 5) (display 2)' | \"$bin/mit-scheme\" --quiet"
 check batch-error-in-loaded-file 14 ';Loading "loaded.scm"... done
 loaded.scm:4: The object 1, passed as the first argument to car, is not the correct type.' \

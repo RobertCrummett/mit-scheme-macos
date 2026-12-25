@@ -138,7 +138,7 @@ USA.
 
 ;;; "FILE:LINE: " and the error's report, on standard error, and the exit
 ;;; code 14.  FILE:LINE is where the error happened (error-location);
-;;; with no file, the report is MIT's ";report".  error-hint adds a hint,
+;;; with no file, "mit-scheme: report".  error-hint adds a hint,
 ;;; as "did you mean for?" for an unbound variable.  Also
 ;;; batch-error-handler (runtime/error.scm) in batch mode with input that
 ;;; is not a terminal.
@@ -148,11 +148,8 @@ USA.
 	(hint (error-hint condition)))
     (fresh-line (console-i/o-port))
     (flush-output (console-i/o-port))
-    (if where
-	(begin
-	  (write-string where port)
-	  (write-string ": " port))
-	(write-string ";" port))
+    (write-string (or where (program-name)) port)
+    (write-string ": " port)
     ;; A form of the file being loaded is not closed: its own report
     ;; names the port, not where the form starts.  (An EOF in another
     ;; port that the file reads keeps its report.)
@@ -192,7 +189,8 @@ USA.
 	     (flush-output (console-i/o-port))
 	     (if (string? message)
 		 (begin
-		   (write-string (if where (string-append where ": ") ";") port)
+		   (write-string (or where (program-name)) port)
+		   (write-string ": " port)
 		   (write-string message port)
 		   (newline port))
 		 (begin
