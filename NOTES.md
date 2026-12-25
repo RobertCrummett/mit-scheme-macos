@@ -167,14 +167,11 @@ where the microcode reads and writes it, and read-and-execute at A with
 The memory is asked for at 2^43, its code view at 2^43 | 2^44, far from
 what macOS places itself (`ux.c`, `HEAP_ADDRESS`): the same address in
 every process, so a band loads where the build saved it, without being
-relocated. That took 5 ms at each start of mit-scheme and 7 of
-mechanics; their starts, fastest of 20: `mit-scheme --quiet` 26.9 ->
-21.7 ms, `mechanics --quiet` 31.7 -> 24.5, to the prompt in a terminal
-30.4 -> 24.1 and 34.5 -> 27.6. If either address is taken, the memory
-goes where the system puts it and the band is relocated, as before
-(`tests/run.sh` takes them first with `tests/take-address.c`). So it is
-with a `--stack` other than the default, as the constant space and the
-heap follow the stack.
+relocated, which would take 5 ms at each start of mit-scheme and 7 of
+mechanics. If either address is taken, the memory goes where the system
+puts it and the band is relocated (`tests/run.sh` takes them first with
+`tests/take-address.c`). So it is with a `--stack` other than the
+default, as the constant space and the heap follow the stack.
 
 ## Upstream bugs fixed here
 
@@ -206,17 +203,17 @@ as by a load of 13,220, each free-variable reference costs about 13 µs.
 
 ## Timers and idle
 
-Scheme's threads sleep on the real timer, and macOS lets an ordinary
-timer (setitimer's, or a sleep's) fire late by up to half its interval,
-10 ms at most, to save wakeups: sleeps of 1, 5, 10, 20 and 100 ms took
-2, 7, 14, 25 and 108 (medians of 20), as Python's time.sleep does. The
-real timer is a strict dispatch timer without leeway
-(`microcode/uxenv.c`), which sends SIGALRM to Scheme's thread: now 1, 5,
-10, 20 and 100. Idle, the program takes no processor time and is not
-woken (under 0.001 s per 10 s, at most 0.1 wakeups a second): at the
-REPL's prompt in a terminal or on pipes, in mechanics, at the debugger's
-prompt, with a window open (and its graphics process), as an LSP server,
-serving SWANK with a client connected or none, and in a long sleep.
+Scheme's threads sleep on the real timer. macOS lets an ordinary timer
+(setitimer's, or a sleep's) fire late by up to half its interval, 10 ms
+at most, to save wakeups (Python's time.sleep of 10 ms takes 14 to 15),
+so the real timer is a strict dispatch timer without leeway
+(`microcode/uxenv.c`), which sends SIGALRM to Scheme's thread: sleeps of
+1, 5, 10, 20 and 100 ms take 1, 5, 10, 20 and 100 (medians of 20).
+Idle, the program takes no processor time and is not woken (under
+0.001 s per 10 s, at most 0.1 wakeups a second): at the REPL's prompt
+in a terminal or on pipes, in mechanics, at the debugger's prompt, with
+a window open (and its graphics process), as an LSP server, serving
+SWANK with a client connected or none, and in a long sleep.
 
 ## Graphics
 
@@ -262,27 +259,23 @@ character before it), and then, unless another key has come, the text is
 analysed and drawn again if its styles changed: mostly they have not.
 Keys that come while the editor is busy are taken together and drawn
 once, so typing ahead does not lag. Typing the last two lines of such a
-form, the median from a key to the screen went from 24 ms (37 ms) to 10
-ms (19 ms) at a key every 100 ms, and from 17 ms (17.5 ms) to 5 ms (5 ms)
-at one every 20 ms; 95% of the keys had their final colours within 29 ms
-(63 ms), against 60 ms (73 ms) before. Fifty keys at once now cost two
-drawings, not one: 39 ms (60 ms) to the last, against 32 ms (54 ms).
-Restricting the analysis to the top-level form around the cursor would
-not help: such an input is one form. The rare long pause (300 ms in the
-122-line form) is a garbage collection.
+form, the median from a key to the screen is 10 ms (19 ms) at a key
+every 100 ms, and 5 ms (5 ms) at one every 20 ms; 95% of the keys have
+their final colours within 29 ms (63 ms). Fifty keys at once cost two
+drawings: 39 ms (60 ms) to the last. Restricting the analysis to the
+top-level form around the cursor would not help: such an input is one
+form. The rare long pause (300 ms in the 122-line form) is a garbage
+collection.
 
 Only the rows that changed are written (`write-rows!`, as the Windows
 port does): a key at the end of a long input writes one row, some 180
 bytes, not the whole input (6 kB at 62 lines, 12 kB at 122). And the
-rows that have scrolled off the top of the window are left alone. Drawn
-again from the input's first row at every key, they went into the
-scrollback once more each time: 80 lines typed in a 40-row window, then
-20 keys, left 180 copies of the first row and 4090 rows of scrollback
+rows that have scrolled off the top of the window are left alone: each
+time one was written again, it would go into the scrollback once more
 (in `tests/repl.py`'s terminal, and in WezTerm, whose `cli get-text`
-shows its scrollback). Now there is one. With 40 keys at a key every
-100 ms in a 40-row window, the median from a key to the screen went from
-23 ms (25 ms) to 8 ms (13 ms) at 62 (122) lines; in a window of 130
-rows, which both fit, from 23 ms (24 ms) to 8 ms (15 ms).
+shows its scrollback). With 40 keys at a key every 100 ms in a 40-row
+window, the median from a key to the screen is 8 ms (13 ms) at 62 (122)
+lines; in a window of 130 rows, which both fit, 8 ms (15 ms).
 
 An input taller than the window fills it, and the rows shown follow the
 cursor, as an editor shows a file (as in the Windows port): the view
@@ -292,10 +285,10 @@ puts lines deleted at the top row into its scrollback. None of the input
 reaches the scrollback until it is left (Enter, ^G, an error), when it
 is written once, whole, from the window's top. Up through 80 lines in a
 40-row window, a row above the window edited on the way, and down again
-(167 keys, one every 60 ms): the widest drawing was 94 bytes (2214
-before), the median 50; the median from a key to the screen 3.4 ms (9.5
-ms); the first row was in the scrollback once (82 times), which had 10
-rows before Enter (3290). In WezTerm too, each row once, in order.
+(167 keys, one every 60 ms): the widest drawing is 94 bytes, the median
+50; the median from a key to the screen 3.4 ms; the first row is in the
+scrollback once, which has 10 rows before Enter. In WezTerm too, each
+row once, in order.
 
 When the window changes size, the editor is woken (SIGWINCH interrupts
 its wait for a key) and draws the input again in the window. A terminal
@@ -433,20 +426,16 @@ positions in a band are dropped when it is restored: settings.scm's
 `source`, loaded from its source when the band was built, has none
 (tests/macos.scm).
 
-Loading big.scm (22,955 lines, scmutils' 2,556 procedure definitions,
-pretty-printed) in mit-scheme takes 0.92 to 0.93 s before and 1.00 to
-1.01 s after, the least of five loads in one process (1.00 to 1.03 s
-and 1.10 to 1.11 s with a build running): 8 to 10% longer. The loaded
-code keeps 285 k words before, 462 to 528 k after (about 1.5 MB more;
-Windows: +5%, 1.5 MB). Code typed at the REPL is syntaxed as fast as
-before, within a timer tick: 15,000 definitions by eval take 2.06 to
-2.13 s before (median 2.095) and 2.08 to 2.11 s after (median 2.105),
-in runs alternated with the machine idle. `positioning` in syntax.scm
-counts the forms load is giving positions for; while it is 0 a syntax
-reads no parameter and calls nothing for positions (syntax-positions is
-integrated). Before that it read a parameter for each syntax and called
-syntax-positions about 80 times, which cost 6 to 7% here (about 10 µs a
-definition) and about 1 µs on Windows.
+Positions make a load 8 to 10% longer: big.scm (22,955 lines,
+scmutils' 2,556 procedure definitions, pretty-printed) loads in
+mit-scheme in 1.00 to 1.01 s, against 0.92 to 0.93 s without them, the
+least of five loads in one process; the loaded code keeps 462 to 528 k
+words, against 285 k (about 1.5 MB more). Code typed at the REPL costs
+nothing more: `positioning` in syntax.scm counts the forms load is
+giving positions for, and while it is 0 a syntax reads no parameter and
+calls nothing for positions (syntax-positions is integrated). 15,000
+definitions by eval take 2.08 to 2.11 s, against 2.06 to 2.13 s without
+positions, in runs alternated with the machine idle.
 
 After an error the REPL writes `;at lag.scm:3`, as a note, when the
 innermost frame that has a location is near (the first 100
