@@ -562,24 +562,26 @@ gives `^G` before `;Quit!`, as upstream on Linux.
 
 ## Tests
 
-`make check` (about a minute): `tests/macos.scm` (compiled code in both views,
-the built-in files, names that are not ASCII, scmutils, graphics),
-`tests/repl.py` (the REPL in a pseudo-terminal), `tests/editors.py`
-(what SLIME gets over SWANK from `src/runtime/swank.scm`, and xscheme.el,
-pipes and Emacs's comint), `tests/sly.py` (what SLY gets over slynk,
-and SIGINT while code from SLY runs), `tests/lsp.py` (an LSP client),
-`tests/conjure.py` and `tests/geiser.py` (Conjure's and geiser-mit's
-reads and requests), scripts and each message above
-(`tests/run.sh`). `make test` adds MIT Scheme's tests, run on a copy in
-`build/test`: 95 of 96 test files pass. `microcode/test-flonum-except`
-fails its trap cases because Apple's cores do not trap on
-floating-point exceptions. `make test` also runs `tests/build.sh` (alone:
-`make check-build`): each wrong way to build met so far (no command
-line tools, an Intel Mac, no internet, a bad download, building as
-root, a PREFIX not writable or with `~`, two makes at once, the wrong
-folder, GCC) must stop make at once with one line saying what to do. After a change to the microcode or the
-compiler, run `make test` several times: the bugs above showed only now
-and then.
+`make check` (about a minute): `tests/macos.scm` (compiled code in both
+views, the built-in files, names that are not ASCII, scmutils,
+graphics), `tests/repl.py` (the REPL in a pseudo-terminal),
+`tests/editors.py` (what SLIME gets over SWANK from
+`src/runtime/swank.scm`, and xscheme.el, pipes and Emacs's comint),
+`tests/sly.py` (what SLY gets over slynk, and SIGINT while code from SLY
+runs), `tests/lsp.py` (an LSP client), `tests/conjure.py` and
+`tests/geiser.py` (Conjure's and geiser-mit's reads and requests),
+scripts, the memory's address (`tests/take-address.c`) and each message
+above (`tests/run.sh`). `make test` adds MIT Scheme's tests, run on a
+copy in `build/test`: 95 of 96 test files pass.
+`microcode/test-flonum-except` fails its trap cases because Apple's
+cores do not trap on floating-point exceptions. `make test` also runs
+`tests/build.sh` (alone: `make check-build`): each wrong way to build
+met so far (no command line tools, an Intel Mac, no internet, a bad
+download, building as root, a PREFIX not writable or with `~`, two makes
+at once, the wrong folder, GCC) must stop make at once with one line
+saying what to do.
+After a change to the microcode or the compiler, run `make test` several
+times: the bugs above showed only now and then.
 
 ## What was left out
 

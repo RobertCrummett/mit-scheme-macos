@@ -45,6 +45,14 @@ output: `build/test`.
   A | bit 44 (`CC_CODE_VIEW`). The microcode uses only the RW view;
   jump targets and return addresses are in the RX view. See NOTES.md
   before touching `cmpintmd.c`, `ux.c`, `uxsig.c` or GC code.
+- **Memory's address**: `ux.c` asks for A = 2^43 (`HEAP_ADDRESS`), where
+  the build saves the bands, so they load without relocation; if A or
+  its code view is taken, the memory goes anywhere and the band is
+  relocated (`tests/run.sh` takes them first with `tests/take-address.c`).
+- **Timers and idle**: the real timer is a strict dispatch timer, with
+  no leeway, that sends SIGALRM to Scheme's thread (`uxenv.c`), so a
+  sleep lasts as long as asked, and an idle Scheme takes no processor
+  time. Add no periodic wakeups.
 - **Upstream AArch64 bugs** are fixed in `rules3.scm` (link loop
   counter) and `cmpauxmd.m4` (dynamic link tag). Code compiled by MIT's
   release has the first bug, so nothing of stage 0 may end up in a band.
