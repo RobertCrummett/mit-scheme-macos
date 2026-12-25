@@ -273,10 +273,21 @@ USA.
 (define (macos-graphics/available?)
   (file-exists? (helper-pathname)))
 
+;;; A window's width or height, in points: an integer (exact or not)
+;;; from 1 to 16384, as in the Windows port.
+(define (window-size size caller)
+  (if (and (integer? size) (<= 1 size 16384))
+      (exact size)
+      (error:bad-range-argument size caller)))
+
 ;;; (make-graphics-device 'macos [WIDTH [HEIGHT]])
 (define (macos-graphics/open descriptor->device #!optional width height)
-  (let ((width (if (default-object? width) 512 width))
-	(height (if (default-object? height) 512 height)))
+  (let ((width (if (default-object? width)
+		   512
+		   (window-size width 'make-graphics-device)))
+	(height (if (default-object? height)
+		    512
+		    (window-size height 'make-graphics-device))))
     (start-helper!)
     (set! last-window (+ last-window 1))
     (send "open" last-window width height -1000000 -1000000 "Scheme Graphics")
@@ -390,12 +401,19 @@ USA.
 	  (apply send "fill" (window-index window) (reverse! pixels))))))
 
 ;;; As with X geometry, a negative X or Y counts from the right or bottom
-;;; edge of the screen.
+;;; edge of the screen.  (-1000000 is the graphics server's mark for the
+;;; default place.)
 (define (macos-graphics/move-window device x y)
-  (send "move" (index device) x y))
+  (define (place v)
+    (if (and (integer? v) (< (abs v) 1000000))
+	(exact v)
+	(error:bad-range-argument v 'move-window)))
+  (send "move" (index device) (place x) (place y)))
 
 (define (macos-graphics/resize-window device width height)
-  (let ((window (descriptor device)))
+  (let ((window (descriptor device))
+	(width (window-size width 'resize-window))
+	(height (window-size height 'resize-window)))
     (send "resize" (window-index window) width height)
     (set-window-width! window width)
     (set-window-height! window height)

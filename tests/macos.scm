@@ -372,6 +372,34 @@
 				      (4 16) (5 17) (10 16) (11 17)))
 	    (shades-are? lines-2x 255 '((3 6) (22 6) (4 5) (4 8)
 					(6 16) (9 16) (12 16)))))
+;;; A window's size is a whole number of points, exact or not, from 1
+;;; to 16384: a window opened or resized is that size, and others are
+;;; refused at once.
+(define (saved-size device)
+  (graphics-operation device 'save-image "check-size.bmp")
+  (list-head (read-picture "check-size.bmp") 2))
+(check 'window-size
+       (guard (e (#t #f))
+	 (let* ((device (make-graphics-device 'macos 30. 10))
+		(opened (saved-size device))
+		(resized
+		 (begin (graphics-operation device 'resize-window 20 12.)
+			(saved-size device)))
+		(refused
+		 (and (every (lambda (size)
+			       (error-report
+				(lambda ()
+				  (make-graphics-device 'macos size 10))))
+			     '(0 -5 30.5 16385 "30"))
+		      (error-report
+		       (lambda ()
+			 (graphics-operation device 'resize-window 0 10)))))
+		(kept (saved-size device)))
+	   (graphics-close device)
+	   (and (equal? opened '(30 10))
+		(equal? resized '(20 12))
+		refused
+		(equal? kept '(20 12))))))
 (graphics-close window)
 (check 'closed-window
        (string? (error-report (lambda () (graphics-draw-line window 0 0 1 1)))))
