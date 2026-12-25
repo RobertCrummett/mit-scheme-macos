@@ -165,6 +165,37 @@ S
 check moved-program 0 '(source macos)' "$moved/mit-scheme" moved.scm
 check moved-mechanics 0 '(* 3 (expt y 2))' "$moved/mechanics" mechanics.scm
 
+echo "== where Scheme's memory is (src/microcode/ux.c)"
+# At 2^43, where the build saved the bands, so they load as saved; if
+# that address, or its code view's, is taken (tests/take-address.c takes
+# it first), elsewhere, and the band is relocated as it loads.
+cc -dynamiclib -o "$work/take-address.dylib" "$root/tests/take-address.c"
+cat > "$s/memory.scm" <<'S'
+(define (at-2^43?)
+  (= (vector-ref ((make-primitive-procedure 'gc-space-status)) 8)
+     (expt 2 43)))
+(write (list (at-2^43?) (expt 2 70) (> (gc-flip) 0)))
+(newline)
+(if (environment-bound? (the-environment) 'Lagrange-equations)
+    (let ()
+      (define ((L m) local) (* 1/2 m (square (velocity local))))
+      (pe ((D cube) 'x))
+      (pe (((Lagrange-equations (L 'm)) (literal-function 'x)) 't))))
+S
+for take in memory view; do
+  check "memory-$take-taken" 0 '(#f 1180591620717411303424 #t)' \
+    env DYLD_INSERT_LIBRARIES="$work/take-address.dylib" TAKE=$take \
+    "$bin/mit-scheme" memory.scm
+  check "memory-$take-taken-mechanics" 0 '(#f 1180591620717411303424 #t)
+(* 3 (expt x 2))
+(* m (((expt D 2) x) t))' \
+    env DYLD_INSERT_LIBRARIES="$work/take-address.dylib" TAKE=$take \
+    "$bin/mechanics" memory.scm
+done
+check memory-at-2^43 0 '(#t 1180591620717411303424 #t)
+(* 3 (expt x 2))
+(* m (((expt D 2) x) t))' "$bin/mechanics" memory.scm
+
 echo "== the names the line editor colours (tests/names.scm)"
 check names-mit-scheme 0 'names ok' "$bin/mit-scheme" "$root/tests/names.scm" plain
 check names-mechanics 0 'names ok' "$bin/mechanics" "$root/tests/names.scm" mechanics

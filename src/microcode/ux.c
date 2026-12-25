@@ -742,6 +742,37 @@ map_code_view (void * addr, unsigned long request)
 	 == KERN_SUCCESS));
 }
 
+/* Scheme's memory is asked for at one address, the same in every
+   process, so that a band loads where the process that saved it had it
+   (the build's all.com and mechanics.com) without being relocated: that
+   took 5 ms for all.com and 7 for mechanics.com, at each start.  2^43,
+   with its code view at 2^43 | 2^44 (0x1800_0000_0000), is far from what
+   macOS places itself: the program and its libraries just above 4 GB
+   (0x1_0000_0000 and the slide), the stacks below the shared cache, the
+   shared cache from about 0x1_8000_0000, malloc's regions at tens of GB,
+   and its nano zone, where it has one, at 0x6000_0000_0000.  If either
+   address is taken, the memory goes wherever the system puts it, as it
+   did, and a band is relocated as it loads (tests/run.sh checks both).  */
+
+#define HEAP_ADDRESS (UINT64_C (1) << 43)
+
+static void *
+mmap_heap_malloc_fixed (unsigned long request)
+{
+  void * addr
+    = (mmap (((void *) HEAP_ADDRESS), request, (PROT_READ | PROT_WRITE),
+	     (MAP_PRIVATE | MAP_ANONYMOUS), (-1), 0));
+  if (addr == MAP_FAILED)
+    return (0);
+  /* Without MAP_FIXED, the address is a hint: elsewhere if it is taken.  */
+  if ((addr == ((void *) HEAP_ADDRESS))
+      && ((HEAP_ADDRESS + request) <= CC_CODE_VIEW)
+      && (map_code_view (addr, request)))
+    return (addr);
+  munmap (addr, request);
+  return (0);
+}
+
 #endif
 
 static void * mmap_heap_malloc_search
@@ -761,6 +792,11 @@ mmap_heap_malloc (unsigned long requested_length)
 #endif
   const unsigned long request =
     (((requested_length + (pagesize - 1)) / pagesize) * pagesize);
+#ifdef HEAP_ADDRESS
+  void * const fixed = (mmap_heap_malloc_fixed (request));
+  if (fixed != 0)
+    return (fixed);
+#endif
   void * const addr =
     (mmap_heap_malloc_search (request, min_result, max_result));
 

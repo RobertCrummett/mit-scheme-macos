@@ -163,6 +163,18 @@ where the microcode reads and writes it, and read-and-execute at A with
   `primitive-make-object`, whose type-setting primitives (`prim.c`) give
   them their view.
 
+The memory is asked for at 2^43, its code view at 2^43 | 2^44, far from
+what macOS places itself (`ux.c`, `HEAP_ADDRESS`): the same address in
+every process, so a band loads where the build saved it, without being
+relocated. That took 5 ms at each start of mit-scheme and 7 of
+mechanics; their starts, fastest of 20: `mit-scheme --quiet` 26.9 ->
+21.7 ms, `mechanics --quiet` 31.7 -> 24.5, to the prompt in a terminal
+30.4 -> 24.1 and 34.5 -> 27.6. If either address is taken, the memory
+goes where the system puts it and the band is relocated, as before
+(`tests/run.sh` takes them first with `tests/take-address.c`). So it is
+with a `--stack` other than the default, as the constant space and the
+heap follow the stack.
+
 ## Upstream bugs fixed here
 
 They crash only when a GC or an interrupt comes at one moment: test
