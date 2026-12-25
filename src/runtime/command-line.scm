@@ -153,8 +153,11 @@ USA.
 	  (write-string where port)
 	  (write-string ": " port))
 	(write-string ";" port))
-    ;; Its own report names the port, not where the form starts.
+    ;; A form of the file being loaded is not closed: its own report
+    ;; names the port, not where the form starts.  (An EOF in another
+    ;; port that the file reads keeps its report.)
     (if (and where
+	     (reading-form?)
 	     (string=? "premature-eof"
 			(condition-type/name (condition/type condition))))
 	(write-string "Premature EOF: the form that starts here is not closed"
@@ -224,7 +227,11 @@ USA.
 	  (form (form-location form))
 	  (else #f))))
 
-(define (form-location form)		;"FILE:LINE" of (PATHNAME N), or #f
+(define (reading-form?)			;load is reading a form, not evaluating it
+  (let ((form (param:loading-form)))
+    (and form (caddr form))))
+
+(define (form-location form)		;"FILE:LINE" of (PATHNAME N ...), or #f
   (let ((line (form-line (file-text (car form)) (cadr form))))
     (and line
 	 (string-append (enough-namestring (car form))

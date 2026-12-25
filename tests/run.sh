@@ -256,6 +256,10 @@ check unclosed-first 14 'unclosed-first.scm:2: Premature EOF: the form that star
   "$bin/mit-scheme" unclosed-first.scm
 check datum-comment 14 'datum-comment.scm:4: Unbound variable: no-such-name' \
   "$bin/mit-scheme" datum-comment.scm
+# But an EOF too soon in a port the file reads is that port's.
+printf ';;; Reads a port that ends too soon.\n(read (open-input-string "(a"))\n' > "$s/short-read.scm"
+check short-read 0 1 sh -c "\"$bin/mit-scheme\" short-read.scm 2>&1 |
+  grep -c '^short-read.scm:2: Premature EOF on #\\[[^]]*\\]\$'"
 check did-you-mean 14 'slip.scm:2: Unbound variable: lagrange-equation; did you mean Lagrange-equations or Lagrange-equations-1?' \
   "$bin/mechanics" slip.scm
 # A file's "-*- coding: ... -*-" line, even after "#!", is applied.
