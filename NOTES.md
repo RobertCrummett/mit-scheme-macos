@@ -435,7 +435,11 @@ whole, and `src/runtime/swank.scm`, but for its last section: Emacs's
 home, where swank looks for the SLIME installed, is HOME only. The
 editors' tests, `common.py` and the scripts on it, are Windows' too, but
 for the end of `sly.py` (SIGINT, where Windows types Ctrl-C into a
-pseudoconsole). `ide-system.scm` is this port's
+pseudoconsole) and, until Windows takes it, `common.py`'s watcher: a
+process forked when it is loaded, told the pid of each process a test
+starts, which kills those still running in the script's process group
+when its pipe from the script closes without "done", as when the script
+is killed outright (kill -9), which runs no atexit. `ide-system.scm` is this port's
 (Windows' reads a folder's listing for the names' case, which this port
 does not need):
 
