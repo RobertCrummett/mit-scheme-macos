@@ -24,8 +24,8 @@
                                      bottom; -1000000 the system's choice)
      close N         clear N         title N TITLE
      colors N FOREGROUND BACKGROUND  (#xRRGGBB, in decimal)
-     pen N STYLE WIDTH MODE          (line style 0-7; drawing mode 0
-                                     erase, 1 and 3 draw, 2 complement)
+     pen N STYLE WIDTH MODE          (line style 0-7; drawing mode
+                                     0-15, X11's: see combine)
      point N X Y     line N X0 Y0 X1 Y1     text N X Y TEXT
      fill N X0 Y0 X1 Y1 ...          (a polygon)
      clip N X0 Y0 X1 Y1              noclip N
@@ -78,6 +78,110 @@ rgb_color (long rgb)
 				   (((rgb >> 8) & 0xFF) / 255.0),
 				   ((rgb & 0xFF) / 255.0),
 				   1.0));
+}
+
+/* Drawing modes are X11's 16 functions, as in MIT's manual: the colour
+   R that drawing gives a pixel of colour D, made from the pen's colour
+   S (in mode 0, the background colour B), bitwise on each 8-bit
+   channel.  */
+static uint32_t
+combine (int mode, uint32_t s, uint32_t b, uint32_t d)
+{
+  switch (mode)
+    {
+    case 0: return (b);
+    case 1: return (s & d);
+    case 2: return (s & ~d);
+    case 4: return (~s & d);
+    case 5: return (d);
+    case 6: return (s ^ d);
+    case 7: return (s | d);
+    case 8: return (~ (s | d));
+    case 9: return (~ (s ^ d));
+    case 10: return (~d);
+    case 11: return (s | ~d);
+    case 12: return (~s);
+    case 13: return (~s | d);
+    case 14: return (~s | ~d);
+    default: return (s);	/* 3 and 15 */
+    }
+}
+
+/* Draw in MODE on the pixel at P (#xFFRRGGBB: the bitmaps are opaque),
+   which the shape covers by A, from 1 to 255 (all): the mode's colour
+   is mixed with the pixel's in proportion, in sRGB values, as Core
+   Graphics mixes in modes 0, 3 and 15, which it draws.  The Windows
+   port mixes so too: from the same coverage, the same pixels.  */
+static void
+put (uint32_t * p, int mode, uint32_t s, uint32_t b, unsigned int a)
+{
+  uint32_t d = ((*p) & 0xFFFFFF);
+  uint32_t r = ((combine (mode, s, b, d)) & 0xFFFFFF);
+  if (a < 255)
+    {
+      uint32_t mixed = 0;
+      for (int shift = 0; (shift < 24); shift += 8)
+	{
+	  int dc = ((d >> shift) & 0xFF);
+	  int rc = ((r >> shift) & 0xFF);
+	  mixed |= (((uint32_t) (((dc * 255) + ((rc - dc) * ((int) a)) + 127) / 255))
+		    << shift);
+	}
+      r = mixed;
+    }
+  (*p) = (0xFF000000 | r);
+}
+
+/* What a shape covers of each pixel, for drawing in the other modes, and
+   text in any: an 8-bit alpha bitmap that Core Graphics draws the shape
+   into, white on nothing, its top left pixel the shape's.  One serves
+   every picture (all drawing is on the main thread); it grows to the
+   largest shape's size.  */
+static CGContextRef mask;
+
+static bool
+reserve_mask (size_t width, size_t height)
+{
+  if (mask != NULL)
+    {
+      if ((width <= (CGBitmapContextGetWidth (mask)))
+	  && (height <= (CGBitmapContextGetHeight (mask))))
+	return (true);
+      width = (MAX (width, (CGBitmapContextGetWidth (mask))));
+      height = (MAX (height, (CGBitmapContextGetHeight (mask))));
+    }
+  CGContextRef c
+    = (CGBitmapContextCreate (NULL, width, height, 8, 0, NULL,
+			      ((CGBitmapInfo) kCGImageAlphaOnly)));
+  if (c == NULL)
+    return (false);
+  CGContextRelease (mask);
+  mask = c;
+  /* Text in plain grays, whatever the system's font smoothing.  (The
+     text matrix is not in the state that drawing saves and restores.)  */
+  CGContextSetAllowsFontSmoothing (c, false);
+  CGContextSetTextMatrix (c, (CGAffineTransformMakeScale (1, -1)));
+  return (true);
+}
+
+/* The pen's width and dashes, for drawing in C.  */
+static void
+set_pen (CGContextRef c, int line_style, CGFloat line_width)
+{
+  CGContextSetLineWidth (c, line_width);
+  CGContextSetLineCap (c, kCGLineCapButt);
+  static const CGFloat dash[] = { 6, 3 };
+  static const CGFloat dot[] = { 1, 2 };
+  static const CGFloat dash_dot[] = { 6, 3, 1, 3 };
+  static const CGFloat dash_dot_dot[] = { 6, 3, 1, 3, 1, 3 };
+  static const CGFloat * const patterns[]
+    = { NULL, dash, dot, dash_dot, dash_dot_dot, dash, dash_dot, dash_dot_dot };
+  static const size_t lengths[] = { 0, 2, 2, 4, 6, 2, 4, 6 };
+  int style = (((line_style >= 0) && (line_style < 8)) ? line_style : 0);
+  CGFloat scaled[6];
+  for (size_t i = 0; (i < (lengths[style])); i += 1)
+    (scaled[i]) = ((patterns[style])[i] * line_width);
+  CGContextSetLineDash (c, 0, scaled, (lengths[style]));
 }
 
 /* A picture: its bitmap, its pen, and its window if shown.  */
@@ -213,32 +317,89 @@ make_bitmap (int width, int height, CGFloat scale)
     }
 }
 
-/* The colour and blend mode for drawing with the current pen.  */
-- (void) setPen
+/* Draw with the pen what DRAW draws in the context it is given, which
+   has the pen's width and dashes and a colour to fill and stroke with,
+   in points (y down), within the clip.  BOUNDS, in points, holds all
+   that it draws.  In modes 0, 3 and 15, the context is the bitmap and
+   the colour the background's or the pen's: Core Graphics draws as
+   usual.  In the others, see drawMasked.  */
+- (void) draw: (CGRect) bounds with: (void (^) (CGContextRef)) draw
 {
-  CGColorRef color = (rgb_color ((drawing_mode == 0) ? background
-				 : (drawing_mode == 2) ? 0xFFFFFF
-				 : foreground));
+  if (! ((drawing_mode == 0) || (drawing_mode == 3) || (drawing_mode == 15)))
+    {
+      [self drawMasked: bounds with: draw];
+      return;
+    }
+  CGColorRef color = (rgb_color ((drawing_mode == 0) ? background : foreground));
   CGContextSetStrokeColorWithColor (bitmap, color);
   CGContextSetFillColorWithColor (bitmap, color);
   CGColorRelease (color);
-  CGContextSetBlendMode (bitmap, ((drawing_mode == 2)
-				  ? kCGBlendModeDifference
-				  : kCGBlendModeNormal));
-  CGContextSetLineWidth (bitmap, line_width);
-  CGContextSetLineCap (bitmap, kCGLineCapButt);
-  static const CGFloat dash[] = { 6, 3 };
-  static const CGFloat dot[] = { 1, 2 };
-  static const CGFloat dash_dot[] = { 6, 3, 1, 3 };
-  static const CGFloat dash_dot_dot[] = { 6, 3, 1, 3, 1, 3 };
-  static const CGFloat * const patterns[]
-    = { NULL, dash, dot, dash_dot, dash_dot_dot, dash, dash_dot, dash_dot_dot };
-  static const size_t lengths[] = { 0, 2, 2, 4, 6, 2, 4, 6 };
-  int style = (((line_style >= 0) && (line_style < 8)) ? line_style : 0);
-  CGFloat scaled[6];
-  for (size_t i = 0; (i < (lengths[style])); i += 1)
-    (scaled[i]) = ((patterns[style])[i] * line_width);
-  CGContextSetLineDash (bitmap, 0, scaled, (lengths[style]));
+  set_pen (bitmap, line_style, line_width);
+  draw (bitmap);
+}
+
+/* The same in any mode: DRAW draws into the mask, over the pixels of
+   BOUNDS in the picture and the clip, then each of those pixels that it
+   covers is drawn on by put.  */
+- (void) drawMasked: (CGRect) bounds with: (void (^) (CGContextRef)) draw
+{
+  CGRect r = (CGRectIntersection (bounds, (CGRectMake (0, 0, width, height))));
+  if (clipped)
+    r = (CGRectIntersection (r, clip));
+  if (CGRectIsEmpty (r))
+    return;
+  /* Its pixels, whole ones.  */
+  long x0 = (MAX (0, ((long) (floor ((CGRectGetMinX (r)) * scale)))));
+  long y0 = (MAX (0, ((long) (floor ((CGRectGetMinY (r)) * scale)))));
+  long x1 = (MIN (((long) (CGBitmapContextGetWidth (bitmap))),
+		  ((long) (ceil ((CGRectGetMaxX (r)) * scale)))));
+  long y1 = (MIN (((long) (CGBitmapContextGetHeight (bitmap))),
+		  ((long) (ceil ((CGRectGetMaxY (r)) * scale)))));
+  if ((x1 <= x0) || (y1 <= y0))
+    return;
+  size_t w = (x1 - x0);
+  size_t h = (y1 - y0);
+  /* The mask is cleared and read 8 pixels at a time, as a long thin
+     shape covers few of the pixels around it.  */
+  size_t row = ((w + 7) & (~ ((size_t) 7)));
+  if (! (reserve_mask (row, h)))
+    return;
+  size_t mask_height = (CGBitmapContextGetHeight (mask));
+  size_t mask_stride = (CGBitmapContextGetBytesPerRow (mask));
+  uint8_t * coverage = (CGBitmapContextGetData (mask));
+  for (size_t y = 0; (y < h); y += 1)
+    memset ((coverage + (y * mask_stride)), 0, row);
+  CGContextSaveGState (mask);
+  /* Only there, at the mask's top left (its y is up).  */
+  CGContextClipToRect (mask, (CGRectMake (0, (mask_height - h), w, h)));
+  /* Points, y down, with the pixel at X0, Y0 of the picture there.  */
+  CGContextConcatCTM (mask, (CGAffineTransformMake (scale, 0, 0, (- scale), (- x0),
+						    (mask_height + y0))));
+  if (clipped)
+    CGContextClipToRect (mask, clip);
+  CGContextSetGrayFillColor (mask, 1, 1);
+  CGContextSetGrayStrokeColor (mask, 1, 1);
+  set_pen (mask, line_style, line_width);
+  draw (mask);
+  CGContextRestoreGState (mask);
+  /* The bitmap's pixels, written directly: Core Graphics draws into a
+     bitmap at once, so they are as drawn so far.  */
+  uint32_t * pixels = (CGBitmapContextGetData (bitmap));
+  size_t stride = ((CGBitmapContextGetBytesPerRow (bitmap)) / 4);
+  for (size_t y = 0; (y < h); y += 1)
+    {
+      const uint8_t * a = (coverage + (y * mask_stride));
+      uint32_t * p = (pixels + (((y0 + y) * stride) + x0));
+      for (size_t x = 0; (x < w); x += 8)
+	{
+	  uint64_t eight;
+	  memcpy ((&eight), (a + x), 8);
+	  if (eight != 0)
+	    for (size_t i = x; (i < (MIN ((x + 8), w))); i += 1)
+	      if ((a[i]) != 0)
+		put ((p + i), drawing_mode, foreground, background, (a[i]));
+	}
+    }
 }
 
 - (void) show
@@ -499,6 +660,17 @@ resize_picture (GraphicsWindow * p, int width, int height)
     [(p -> window) setContentSize: (NSMakeSize (width, height))];
 }
 
+/* A point: the pen's square, its top left at X, Y.  */
+static void
+draw_square (GraphicsWindow * p, double x, double y)
+{
+  CGRect square = (CGRectMake (x, y, (p -> line_width), (p -> line_width)));
+  [p draw: square with: ^(CGContextRef c) { CGContextFillRect (c, square); }];
+}
+
+/* TEXT with its baseline from X, Y: drawn through the mask in every
+   mode, so in plain grays, whatever the system's font smoothing, and in
+   the mode and the clip, as everything is.  */
 static void
 draw_text (GraphicsWindow * p, double x, double y, const char * text)
 {
@@ -514,8 +686,17 @@ draw_text (GraphicsWindow * p, double x, double y, const char * text)
   NSAttributedString * a = [[NSAttributedString alloc] initWithString: string
 							  attributes: attributes];
   CTLineRef line = (CTLineCreateWithAttributedString ((__bridge CFAttributedStringRef) a));
-  CGContextSetTextPosition ((p -> bitmap), x, y);
-  CTLineDraw (line, (p -> bitmap));
+  CGFloat ascent, descent;
+  double advance = (CTLineGetTypographicBounds (line, (&ascent), (&descent), NULL));
+  /* With room for parts of letters beyond their advances and the
+     line's height.  */
+  CGFloat margin = (ascent + descent);
+  CGRect bounds = (CGRectMake ((x - margin), (y - ascent - margin), (advance + (2 * margin)),
+			       (ascent + descent + (2 * margin))));
+  [p drawMasked: bounds with: ^(CGContextRef c) {
+      CGContextSetTextPosition (c, x, y);
+      CTLineDraw (line, c);
+    }];
   CFRelease (line);
 }
 
@@ -565,15 +746,13 @@ run (const char * line)
 	reply ("%ld closed", serial);
       return (false);
     }
-  CGContextRef c = (p -> bitmap);
   double a, b, d, e;
   if (strcmp (name, "line") == 0)
     {
       if (sscanf (line, "%*s %*d %lf %lf %lf %lf", (&a), (&b), (&d), (&e)) != 4)
 	return (false);
-      [p setPen];
       if ((a == d) && (b == e))
-	CGContextFillRect (c, (CGRectMake (a, b, (p -> line_width), (p -> line_width))));
+	draw_square (p, a, b);
       else
 	{
 	  /* From the middle of one end point's square (a point is the
@@ -585,10 +764,18 @@ run (const char * line)
 	  double length = (hypot ((d - a), (e - b)));
 	  double ox = (o * (d - a) / length);
 	  double oy = (o * (e - b) / length);
-	  CGContextBeginPath (c);
-	  CGContextMoveToPoint (c, (a + o - ox), (b + o - oy));
-	  CGContextAddLineToPoint (c, (d + o + ox), (e + o + oy));
-	  CGContextStrokePath (c);
+	  CGPoint from = (CGPointMake ((a + o - ox), (b + o - oy)));
+	  CGPoint to = (CGPointMake ((d + o + ox), (e + o + oy)));
+	  /* The ends with half a width around.  */
+	  CGRect bounds = (CGRectMake (((MIN (from.x, to.x)) - o), ((MIN (from.y, to.y)) - o),
+				       ((fabs (to.x - from.x)) + (2 * o)),
+				       ((fabs (to.y - from.y)) + (2 * o))));
+	  [p draw: bounds with: ^(CGContextRef c) {
+	      CGContextBeginPath (c);
+	      CGContextMoveToPoint (c, from.x, from.y);
+	      CGContextAddLineToPoint (c, to.x, to.y);
+	      CGContextStrokePath (c);
+	    }];
 	}
       return (true);
     }
@@ -596,15 +783,13 @@ run (const char * line)
     {
       if (sscanf (line, "%*s %*d %lf %lf", (&a), (&b)) != 2)
 	return (false);
-      [p setPen];
-      CGContextFillRect (c, (CGRectMake (a, b, (p -> line_width), (p -> line_width))));
+      draw_square (p, a, b);
       return (true);
     }
   if (strcmp (name, "text") == 0)
     {
       if (sscanf (line, "%*s %*d %lf %lf", (&a), (&b)) != 2)
 	return (false);
-      [p setPen];
       draw_text (p, a, b, (rest (line, 4)));
       return (true);
     }
@@ -613,7 +798,7 @@ run (const char * line)
       const char * s = (rest (line, 2));
       char * end;
       int count = 0;
-      CGContextBeginPath (c);
+      CGMutablePathRef path = (CGPathCreateMutable ());
       for (;;)
 	{
 	  double x = (strtod (s, (&end)));
@@ -625,17 +810,19 @@ run (const char * line)
 	    break;
 	  s = end;
 	  if (count++ == 0)
-	    CGContextMoveToPoint (c, x, y);
+	    CGPathMoveToPoint (path, NULL, x, y);
 	  else
-	    CGContextAddLineToPoint (c, x, y);
+	    CGPathAddLineToPoint (path, NULL, x, y);
 	}
       if (count > 2)
 	{
-	  [p setPen];
-	  CGContextClosePath (c);
-	  CGContextFillPath (c);
+	  CGPathCloseSubpath (path);
+	  [p draw: (CGPathGetBoundingBox (path)) with: ^(CGContextRef c) {
+	      CGContextAddPath (c, path);
+	      CGContextFillPath (c);
+	    }];
 	}
-      CGContextBeginPath (c);
+      CGPathRelease (path);
       return (true);
     }
   if (strcmp (name, "clear") == 0)

@@ -375,7 +375,10 @@ USA.
 (define (macos-graphics/reset-clip-rectangle device)
   (send "noclip" (index device)))
 
+;;; MODE is one of X11's 16 functions, 0 to 15 (window.m's combine).
 (define (macos-graphics/set-drawing-mode device mode)
+  (if (not (and (exact-nonnegative-integer? mode) (< mode 16)))
+      (error:bad-range-argument mode 'set-drawing-mode))
   (let ((window (descriptor device)))
     (set-window-drawing-mode! window mode)
     (update-line! window)))

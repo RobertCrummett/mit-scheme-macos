@@ -379,6 +379,116 @@
 				      (4 16) (5 17) (10 16) (11 17)))
 	    (shades-are? lines-2x 255 '((3 6) (22 6) (4 5) (4 8)
 					(6 16) (9 16) (12 16)))))
+;;;; Drawing modes
+
+;;; The colour (#xRRGGBB) of the pixel at X, Y of DEVICE's picture as it
+;;; is now, read from a BMP file.
+(define (colours-of device)
+  (graphics-operation device 'save-image "check-colours.bmp")
+  (let* ((bytes (call-with-port (open-binary-input-file "check-colours.bmp")
+		  (lambda (port)
+		    (read-bytevector (file-length "check-colours.bmp") port))))
+	 (start (little-endian bytes 10 4))
+	 (width (little-endian bytes 18 4)))
+    (lambda (x y)
+      (little-endian bytes (+ start (* 4 (+ x (* y width)))) 3))))
+
+;;; Colour D mixed with R by coverage A (0 to 255), in sRGB values, as
+;;; window.m mixes.
+(define (mix d r a)
+  (let loop ((unit 1) (colour 0))
+    (if (> unit #x10000)
+	colour
+	(let ((dc (remainder (quotient d unit) 256))
+	      (rc (remainder (quotient r unit) 256)))
+	  (loop (* unit 256)
+		(+ colour
+		   (* unit (quotient (+ (* dc 255) (* (- rc dc) a) 127) 255))))))))
+
+;;; Whether colour A is within 2 of B in each of red, green and blue.
+(define (near? a b)
+  (every (lambda (unit)
+	   (<= (abs (- (remainder (quotient a unit) 256)
+		       (remainder (quotient b unit) 256)))
+	       2))
+	 '(1 #x100 #x10000)))
+
+;;; A picture whose coordinates are its pixels, y down.
+(define small (make-graphics-device 'macos 40 40))
+(graphics-set-coordinate-limits small 0 39 39 0)
+(define (every-pixel? good?)
+  (every (lambda (y) (every (lambda (x) (good? x y)) (iota 40))) (iota 40)))
+(define (some-pixel? good?)
+  (any (lambda (y) (any (lambda (x) (good? x y)) (iota 40))) (iota 40)))
+
+;;; Anti-aliasing: at 45 degrees, a line a pixel wide covers 0.925 of
+;;; each pixel its middle crosses, as Core Graphics reckons, and 0.247
+;;; of those beside them, mixed with the picture in sRGB values.  (The
+;;; Windows port finds the areas exactly, 0.914 and 0.25: #161616 and
+;;; #BFBFBF.)
+(graphics-draw-line small 10 10 30 30)
+(let ((pixel (colours-of small)))
+  (check 'anti-aliasing
+	 (and (near? (pixel 20 20) #x131313) (near? (pixel 21 20) #xC0C0C0)
+	      (near? (pixel 19 20) #xC0C0C0) (= (pixel 22 20) #xFFFFFF))))
+
+;;; The 16 modes, as X11 has them: a bitwise operation on each channel of
+;;; the pen's colour and the pixel's, mixed with the pixel by coverage.
+;;; The same pixels as the Windows port's, but for its coverage (#167FB4
+;;; and #BF8060 for the line).
+(graphics-operation small 'set-background-color "#FF8040")
+(graphics-clear small)
+(graphics-operation small 'set-foreground-color "#0F0FF0")
+(define (in-mode mode thunk)
+  (graphics-bind-drawing-mode small mode thunk))
+(in-mode 1 (lambda () (graphics-draw-point small 1 1)))	;and
+(in-mode 6 (lambda () (graphics-draw-point small 3 1)))	;xor
+(in-mode 7 (lambda () (graphics-draw-point small 5 1)))	;or
+(in-mode 7 (lambda () (graphics-draw-point small 7 1)))
+(in-mode 0 (lambda () (graphics-draw-point small 7 1)))	;erase
+(graphics-operation small 'set-foreground-color "white")
+(in-mode 2 (lambda () (graphics-draw-point small 9 1)))	;and not
+(in-mode 10 (lambda () (graphics-draw-line small 10 10 30 30)))	;not
+(let ((pixel (colours-of small)))
+  (check 'drawing-modes
+	 (and (= (pixel 1 1) #x0F0040) (= (pixel 3 1) #xF08FB0)
+	      (= (pixel 5 1) #xFF8FF0) (= (pixel 7 1) #xFF8040)
+	      (= (pixel 9 1) #x007FBF)))
+  (check 'drawing-mode-coverage
+	 (and (near? (pixel 20 20) #x137FB6) (near? (pixel 21 20) #xC0805F)
+	      (near? (pixel 19 20) #xC0805F) (= (pixel 22 20) #xFF8040))))
+(check 'drawing-mode-range
+       (string? (error-report (lambda () (in-mode 16 (lambda () #t))))))
+
+;;; Text is drawn as everything is: in grays, in the drawing mode, and
+;;; within the clip.  Black on white, it gives each pixel's coverage
+;;; (255 less its gray); then in mode 6 on #FF8040, each pixel under it
+;;; is #FF8040 XOR the pen's colour, mixed in by that coverage, and the
+;;; others are as they were.
+(define (clipped-text background)
+  (graphics-operation small 'set-background-color background)
+  (graphics-clear small)
+  (graphics-set-clip-rectangle small 0 39 9 0)
+  (graphics-draw-text small 2 30 "MMMM")
+  (graphics-reset-clip-rectangle small)
+  (colours-of small))
+(graphics-operation small 'set-foreground-color "black")
+(define black-text (clipped-text "white"))
+(define (text-coverage x y) (- 255 (remainder (black-text x y) 256)))
+(graphics-operation small 'set-foreground-color "#0F0FF0")
+(define text-in-mode-6 (in-mode 6 (lambda () (clipped-text "#FF8040"))))
+(check 'text-drawing-mode
+       (and (some-pixel? (lambda (x y) (= (text-coverage x y) 255)))
+	    (some-pixel? (lambda (x y) (< 0 (text-coverage x y) 255)))
+	    (every-pixel?
+	     (lambda (x y)
+	       (let ((c (black-text x y)))
+		 (and (= c (* (remainder c 256) #x10101))
+		      (or (< x 10) (= c #xFFFFFF))
+		      (= (text-in-mode-6 x y)
+			 (mix #xFF8040 #xF08FB0 (text-coverage x y)))))))))
+(graphics-close small)
+
 ;;; A window's size is a whole number of points, exact or not, from 1
 ;;; to 16384: a window opened or resized is that size, and others are
 ;;; refused at once.
