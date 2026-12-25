@@ -29,11 +29,11 @@ output: `build/test`.
   how a style looks, `screen.scm` records the session and shows it again
   when the styles change; `ide.scm` what the editors' servers ask, with
   `ide-system.scm` this system's part of it; `lsp.scm` the language
-  server, `--lsp`, with `ide-check.scm`, its reader and static check),
-  `src/bands` this port's parts.
+  server, `--lsp`, with `ide-check.scm`, its reader and static check;
+  `slynk.scm` SLY's server), `src/bands` this port's parts.
 - `tests/run.sh` drives the tests; `tests/macos.scm` holds this port's
   checks, `tests/names.scm` the colours of names, `tests/editors.py`,
-  `tests/conjure.py`, `tests/geiser.py` (with geiser-mit's Scheme side,
+  `tests/sly.py`, `tests/conjure.py`, `tests/geiser.py` (with geiser-mit's Scheme side,
   `tests/geiser-mit`) and `tests/lsp.py` what editors get.
 
 ## Invariants that are easy to break
@@ -66,10 +66,11 @@ output: `build/test`.
   characters that are not ASCII ("My Projects/año θ"). Quote every
   absolute path in a recipe or script; the checks run the program from
   "my dé θ".
-- **Shared files**: `src/repl/ide.scm`, `ide-check.scm` and `lsp.scm`,
-  and `tests/lsp.py`, `editors.py`, `conjure.py`, `geiser.py` and
-  `geiser-mit`, are the Windows port's, byte for byte but for the last
-  sections of `lsp.scm` and `lsp.py` (paths and URIs): change them there
+- **Shared files**: `src/repl/ide.scm`, `ide-check.scm`, `lsp.scm` and
+  `slynk.scm`, `src/runtime/swank.scm`, and `tests/lsp.py`, `editors.py`,
+  `sly.py`, `conjure.py`, `geiser.py` and `geiser-mit`, are the Windows
+  port's, byte for byte but for the last sections of `lsp.scm` (paths),
+  `swank.scm` (Emacs's home) and `sly.py` (Ctrl-C): change them there
   and copy them. What differs between the systems is in those
   sections and `src/repl/ide-system.scm`.
 - Band code that is loaded, not compiled into the runtime, must call
@@ -111,6 +112,15 @@ output: `build/test`.
   and a frame's source come from src/repl/ide.scm, the same on Windows;
   ide-system.scm is this port's part. tests/editors.py is a SLIME
   stand-in, the same on Windows.
+- **SLY**: src/repl/slynk.scm, Windows', byte for byte, is loaded by
+  install.scm into an environment extending swank.scm's package (its
+  packets, debugger state and inspector), with its own loop: one thread,
+  and a 200 ms timer while code runs, for output and C-c C-c, which
+  comes on the connection (:sigio). SIGINT (comint's C-c C-c in
+  *inferior-lisp*, Ctrl-C at a terminal) is ^G here (uxsig.c), which
+  slynk's keyboard-interrupt handler turns into sly-db too.
+  tests/sly.py is a SLY stand-in, Windows' but for its end (SIGINT, where
+  Windows types Ctrl-C into a pseudoconsole).
 - **Editors on pipes**: where the console's output is not a terminal,
   mechanics writes values as MIT does (";Value: x", simplified), which
   Conjure and xscheme.el look for, and it gives Geiser's Scheme side its

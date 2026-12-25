@@ -427,9 +427,10 @@ definitions, arglists, documentation, completions), `ide-check.scm` (a
 reader of its own and a static check) and `lsp.scm` (the language
 server, `--lsp`) are the Windows port's, byte for byte but for the last
 section of `lsp.scm`: here a path in a URI is as it is, with / only, and
-two paths are the same only if equal. So is `src/runtime/swank.scm`, but
-for its last section: Emacs's home, where swank looks for the SLIME
-installed, is HOME only. `ide-system.scm` is this port's:
+two paths are the same only if equal. So are `slynk.scm` (SLY's server),
+whole, and `src/runtime/swank.scm`, but for its last section: Emacs's
+home, where swank looks for the SLIME installed, is HOME only.
+`ide-system.scm` is this port's:
 
 - The runtime's sources and scmutils' come from the program: the
   runtime's 271 files are built into it beside scmutils', as runtime/...
@@ -516,7 +517,8 @@ gives `^G` before `;Quit!`, as upstream on Linux.
 the built-in files, names that are not ASCII, scmutils, graphics),
 `tests/repl.py` (the REPL in a pseudo-terminal), `tests/editors.py`
 (what SLIME gets over SWANK from `src/runtime/swank.scm`, and xscheme.el,
-pipes and Emacs's comint), `tests/lsp.py` (an LSP client),
+pipes and Emacs's comint), `tests/sly.py` (what SLY gets over slynk,
+and SIGINT while code from SLY runs), `tests/lsp.py` (an LSP client),
 `tests/conjure.py` and `tests/geiser.py` (Conjure's and geiser-mit's
 reads and requests), scripts and each message above
 (`tests/run.sh`). `make test` adds MIT Scheme's tests, run on a copy in

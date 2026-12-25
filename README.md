@@ -13,7 +13,7 @@ of Classical Mechanics* (Sussman and Wisdom). It is one program,
   colours.
 - Scripts: `mit-scheme file.scm args...`, or a `#!/usr/bin/env mechanics`
   line.
-- Editors: SLIME, xscheme.el, Geiser, Conjure and vim-slime, and a
+- Editors: SLIME, SLY, xscheme.el, Geiser, Conjure and vim-slime, and a
   language server (`mechanics --lsp`) for Neovim and other LSP editors.
 - It passes MIT Scheme's own tests, apart from the floating-point trap
   tests (Apple's processors do not trap).
@@ -202,14 +202,39 @@ and scmutils (read-only copies under `~/Library/Caches/MIT-Scheme/sources`);
 `C-c C-w c` and `C-c C-w r`, who calls and who refers to a name; the
 debugger (backtrace, a frame's variables and source, evaluation in a
 frame, `r` and `R` to restart a frame or return from it, and restarts,
-with use-value asking for its value); and the inspector. `M-x run-scheme` with
+with use-value asking for its value); and the inspector.
+
+Emacs with SLY: with this in your init file, `M-x sly` starts mechanics,
+and `C-u M-x sly` asks which of the two (Emacs must find them on its
+`exec-path`; else give their full paths).
+
+```elisp
+(defun sly-mit-scheme-init (port-file _coding-system)
+  (format "(start-slynk %S)\n" port-file))
+(setq sly-lisp-implementations
+      '((mechanics ("mechanics") :init sly-mit-scheme-init)
+        (mit-scheme ("mit-scheme") :init sly-mit-scheme-init)))
+(add-hook 'scheme-mode-hook 'sly-editing-mode)
+```
+
+Or `(start-slynk)` at the REPL, then `M-x sly-connect`, to 127.0.0.1 and
+the port it names (4005, or the next free one). SLY's REPL (with
+scmutils' simplified values in mechanics), `C-x C-e`, `C-c C-c` on a
+definition, `C-c C-l` and `C-c C-k`, completion, the arglist as you
+type, `M-.` (into the runtime's and scmutils' sources too), describe,
+apropos, the debugger, the inspector, and `C-c C-c` in the REPL (`C-c
+C-b` in a file) to interrupt work, as does `C-c C-c` in the
+`*inferior-lisp*` buffer. Stickers, the trace dialog, stepping and
+who-calls are not supported, and SLY says so.
+
+`M-x run-scheme` with
 xscheme.el (`mit-scheme --emacs`), Geiser (geiser-mit), cmuscheme and
 `M-x shell` (the line editor stays off under Emacs), and Neovim's
 Conjure work too; vim-slime sends to Scheme in a terminal. Where
 Scheme's output is a pipe, as for Conjure, mechanics writes a value as
 mit-scheme does, `;Value: (* 2 x)`, simplified. `tests/editors.py`,
-`tests/conjure.py` and `tests/geiser.py` check what each gets, and
-`tests/lsp.py` what LSP clients get.
+`tests/sly.py`, `tests/conjure.py` and `tests/geiser.py` check what each
+gets, and `tests/lsp.py` what LSP clients get.
 
 For Geiser, set `geiser-mit-binary` to `"mechanics"`: completion,
 parameter hints and values then know scmutils' names and yours, and
