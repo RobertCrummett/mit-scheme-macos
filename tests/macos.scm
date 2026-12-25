@@ -521,7 +521,9 @@
 ;;; within the clip.  Black on white, it gives each pixel's coverage
 ;;; (255 less its gray); then in mode 6 on #FF8040, each pixel under it
 ;;; is #FF8040 XOR the pen's colour, mixed in by that coverage, and the
-;;; others are as they were.
+;;; others are as they were.  Some pixels are mostly covered, not all:
+;;; how fully a stem covers a pixel depends on the system's fonts (at
+;;; most 236 of 255 on macOS 27, 255 on macOS 26).
 (define (clipped-text background)
   (graphics-operation small 'set-background-color background)
   (graphics-clear small)
@@ -535,7 +537,7 @@
 (graphics-operation small 'set-foreground-color "#0F0FF0")
 (define text-in-mode-6 (in-mode 6 (lambda () (clipped-text "#FF8040"))))
 (check 'text-drawing-mode
-       (and (some-pixel? (lambda (x y) (= (text-coverage x y) 255)))
+       (and (some-pixel? (lambda (x y) (>= (text-coverage x y) 192)))
 	    (some-pixel? (lambda (x y) (< 0 (text-coverage x y) 255)))
 	    (every-pixel?
 	     (lambda (x y)
