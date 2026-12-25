@@ -96,6 +96,10 @@
 			      0))
 ;;; The load options are in the band.
 (check 'load-option (eq? 'synchronous-subprocess (load-option 'synchronous-subprocess)))
+;;; Edwin is not, nor are its entry points, which could only fail.
+(check 'no-edwin
+       (not (any (lambda (name) (environment-bound? system-global-environment name))
+		 '(edit edwin spawn-edwin))))
 
 ;;;; Names that are not ASCII: in UTF-8 to and from the system
 

@@ -593,7 +593,8 @@ From MIT's tree: autoconf and the makefiles (replaced by the Makefile),
 Edwin, imail, X11 graphics and x11-screen, the FFI generator and its
 plugins (gdbm, pgsql, blowfish, Berkeley DB), XML, SSP, the *parser,
 xdoc, 6.001, the texinfo manuals, v8, the other machines' compilers and
-microcode, and their tests. From the command line: `--edit` (Edwin).
+microcode, and their tests. Edwin's entry points: `--edit` on the command
+line, and `(edit)`, `edwin` and `spawn-edwin`.
 
 ## Updating
 
