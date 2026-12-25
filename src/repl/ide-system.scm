@@ -49,6 +49,12 @@
 (define (ide-file-writable! pathname)
   (set-file-modes! pathname (fix:or (file-modes pathname) #o200)))
 
+;;; Whether two file names, or parts of them, name the same file: ide.scm
+;;; compares them with this.  On macOS, as the runtime's pathnames do:
+;;; by string=?, without folding case.
+(define (ide-file-name=? x y)
+  (string=? x y))
+
 ;;; A file's name as editors know it: the name as it is.
 (define (ide-true-name namestring)
   namestring)
