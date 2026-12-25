@@ -289,18 +289,18 @@ check batch-error-in-loaded-file 14 ';Loading "loaded.scm"... done
 loaded.scm:4: The object 1, passed as the first argument to car, is not the correct type.' \
   sh -c "printf '(load \"loaded.scm\")\n(first-of 1)\n' | \"$bin/mit-scheme\" --quiet"
 check debug 0 '1' sh -c "echo '(exit 0)' | \"$bin/mit-scheme\" --debug error.scm 2>&1 |
-  grep -c '^;To continue: (restart 2) Specify an argument to use in its place. (restart 1) Return to read-eval-print level 1.\$'"
+  grep -c '^;Use (restart 1) to return to level 1, or (restart) to choose from 2 options.\$'"
 # An error in code loaded from a file, and the debugger, plain: upstream's
 # text and the lines of the code loaded; an error in code typed has none.
 cp "$root/tests/srcpos.scm" "$s/srcpos.scm"
 check debugger-source-lines 0 '1' sh -c "printf '(load \"srcpos.scm\")\n((L-free-rectangular 3) (vector 1))\n(debug)\nu\nl\nq\n(car 5)\n' |
   \"$bin/mit-scheme\" --no-init-file 2>&1 | tr '\n' '~' |
-  grep -c '~;The object 1, passed as the second argument to vector-ref, is not in the correct range.~;at srcpos.scm:3~;To continue: (restart 2) .*~3 debug> u~Subproblem level: 1~Expression (from stack):~    (let ((vx (velocities local 0)) (vy <!>))~      (\* 1/2 m (+ (square vx) (square vy))))~ subproblem being executed (marked by <!>):~    (velocities local 1)~ at srcpos.scm:7~Environment created by a LAMBDA special form~~ applied to: (#(1))~.*~3 debug> l~(let [^~]*~  [^~]*~ at srcpos.scm:6~.*~;The object 5, passed as the first argument to car, is not the correct type.~;To continue: '"
+  grep -c '~;The object 1, passed as the second argument to vector-ref, is not in the correct range.~;at srcpos.scm:3~;Use (restart 1) to return to level 1, or (restart) to choose from 2 options.~.*~3 debug> u~Subproblem level: 1~Expression (from stack):~    (let ((vx (velocities local 0)) (vy <!>))~      (\* 1/2 m (+ (square vx) (square vy))))~ subproblem being executed (marked by <!>):~    (velocities local 1)~ at srcpos.scm:7~Environment created by a LAMBDA special form~~ applied to: (#(1))~.*~3 debug> l~(let [^~]*~  [^~]*~ at srcpos.scm:6~.*~;The object 5, passed as the first argument to car, is not the correct type.~;Use (restart 1) '"
 # An unbound name, in a REPL without the line editor (from a pipe): the
 # names a slip away, before the restarts.
 check repl-did-you-mean 0 '1' sh -c "echo '(fold-lft + 0 (list 1 2))' |
   \"$bin/mit-scheme\" --no-init-file 2>&1 | tr '\n' '~' |
-  grep -c '~;Unbound variable: fold-lft~;Did you mean fold-left?~;To continue: '"
+  grep -c '~;Unbound variable: fold-lft~;Did you mean fold-left?~;Use (restart 1) '"
 
 if [ "$all" = all ]; then
   echo "== MIT Scheme's tests (tests/check.scm)"

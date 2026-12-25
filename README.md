@@ -131,7 +131,7 @@ mathematics), `(unicode-math #f)` (mathematics in ASCII) and styles, as
 `(style 'procedure '(bright-cyan))` or `(style 'note '(dim))`. `note` is the grey of the REPL's own words
 (the banner, `;Value:`, `;No return value.`, `;Loading`, `;Did you
 mean`, the farewell at exit), apart from values and what programs write; `time` (`;Took 3.2 s`) and `restarts`
-(`;To continue: ...`) are the same grey, as styles of their own. The
+(`;Use (restart 1) ...`) are the same grey, as styles of their own. The
 others are `prompt`, `keyword`, `procedure`, `definition` (a name
 where it is defined; none unless set), `string`, `number`,
 `quoted`, `comment`, `paren-match`, `hint`, `value`, `error` and

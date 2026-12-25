@@ -694,33 +694,21 @@ USA.
 	      rest))
 	'())))
 
-;; On one line: ";To continue: (restart 2) Specify an argument to use
-;; in its place. (restart 1) Return to read-eval-print level 1."  Of
-;; more than three, the two newest and the first: "(restart) lists all
-;; 5." for the others.
+;;; One line: (restart) lists the ways on, as MIT's message did.  As the
+;;; Windows port's.
 (define (condition-restarts-message condition)
   (cmdl-message/active
    (lambda (port)
-     (let* ((restarts (filter-restarts (condition/restarts condition)))
-	    (n (length restarts)))
-       (if (> n 0)
+     (let ((n (length (filter-restarts (condition/restarts condition)))))
+       (fresh-line port)
+       (write-string ";Use (restart 1) to return to level 1" port)
+       (if (> n 1)
 	   (begin
-	     (fresh-line port)
-	     (write-string ";To continue:" port)
-	     (do ((restarts restarts (cdr restarts))
-		  (index n (- index 1)))
-		 ((not (pair? restarts)))
-	       (if (or (<= n 3) (>= index (- n 1)) (= index 1))
-		   (begin
-		     (write-string " (restart " port)
-		     (write index port)
-		     (write-string ") " port)
-		     (write-restart-report (car restarts) port))))
-	     (if (> n 3)
-		 (begin
-		   (write-string " (restart) lists all " port)
-		   (write n port)
-		   (write-string "." port)))))))))
+	     (write-string ", or (restart) to choose from " port)
+	     (write n port)
+	     (write-string " options" port)))
+       (write-string "." port)
+       (newline port)))))
 
 (define (make-repl-state prompt environment condition)
   (%make-repl-state prompt

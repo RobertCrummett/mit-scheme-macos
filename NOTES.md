@@ -123,8 +123,8 @@ level-1 REPL, which the abort would start again, reading the console
 whose first act is an abort). Running out of memory there is one line
 too, `FILE:LINE: out of memory; try a larger --heap.`, with 14
 (`gc.scm`). `--debug` starts the error REPL instead. MIT's list of restarts is one
-line, of at most three (`condition-restarts-message` in
-`runtime/rep.scm`). `(help)`, in
+line, ";Use (restart 1) to return to level 1, or (restart) to choose
+from 3 options." (`condition-restarts-message` in `runtime/rep.scm`). `(help)`, in
 `repl/line-edit.scm`, lists `apropos`, `pa`, `pp`, `source` (mechanics)
 and the editor's keys.
 
