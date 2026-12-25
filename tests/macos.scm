@@ -376,6 +376,18 @@
 	       (equal? (list after-read after-unread (input-port/line port))
 		       '(1 0 1)))))))
 
+;;; A sleep is as long as asked: 20 ms took 25 (22 to 30) when the real
+;;; timer was an ordinary one, which macOS lets fire late.  The median
+;;; of five, in whole milliseconds; a bound of 23.
+(check 'sleeps-on-time
+       (let ((times (map (lambda (i)
+			   i
+			   (let ((start (real-time-clock)))
+			     (sleep-current-thread 20)
+			     (- (real-time-clock) start)))
+			 (iota 5))))
+	 (< (list-ref (sort times <) 2) 23)))
+
 ;;; A file-exists? parses and merges the name, then asks the system: 5 us
 ;;; of processor time here, where it was 24 when each call built its
 ;;; strings twice and parsed the working directory.  The best of five

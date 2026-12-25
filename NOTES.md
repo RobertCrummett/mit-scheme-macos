@@ -190,6 +190,20 @@ the bindings added to its environment in turn (`microcode/lookup.c`,
 `scan_frame`), so in an environment given thousands of definitions,
 as by a load of 13,220, each free-variable reference costs about 13 µs.
 
+## Timers and idle
+
+Scheme's threads sleep on the real timer, and macOS lets an ordinary
+timer (setitimer's, or a sleep's) fire late by up to half its interval,
+10 ms at most, to save wakeups: sleeps of 1, 5, 10, 20 and 100 ms took
+2, 7, 14, 25 and 108 (medians of 20), as Python's time.sleep does. The
+real timer is a strict dispatch timer without leeway
+(`microcode/uxenv.c`), which sends SIGALRM to Scheme's thread: now 1, 5,
+10, 20 and 100. Idle, the program takes no processor time and is not
+woken (under 0.001 s per 10 s, at most 0.1 wakeups a second): at the
+REPL's prompt in a terminal or on pipes, in mechanics, at the debugger's
+prompt, with a window open (and its graphics process), as an LSP server,
+serving SWANK with a client connected or none, and in a long sleep.
+
 ## Graphics
 
 AppKit wants the main thread, so plots are drawn by a second process of

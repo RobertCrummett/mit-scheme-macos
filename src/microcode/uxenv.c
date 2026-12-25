@@ -29,6 +29,8 @@ USA.
 #include "prims.h"
 #include "ux.h"
 #include "osenv.h"
+#include <dispatch/dispatch.h>
+#include <pthread.h>
 
 /* Seconds since the UTC Epoch */
 
@@ -586,17 +588,51 @@ OS_profile_timer_clear (void)
   set_timer (ITIMER_PROF, 0, 0);
 }
 
+/* macOS port: the real timer, by which Scheme's threads sleep, is a
+   dispatch timer that sends SIGALRM to Scheme's thread, as ITIMER_REAL
+   sends it to the process.  macOS lets an ordinary timer fire late, by
+   up to half its interval and 10 ms at most, to save wakeups:
+   (sleep-current-thread 10) took 14 ms, and 20 took 25.  A strict
+   timer without leeway fires when asked.  The dispatch thread its
+   handler runs on blocks the signals sent to the process, so they still
+   come to Scheme's thread.  */
+
+static dispatch_source_t real_timer;
+static pthread_t real_timer_thread;
+
+static void
+real_timer_fired (void * context)
+{
+  pthread_kill (real_timer_thread, SIGALRM);
+}
+
 void
 OS_real_timer_set (clock_t first,
        clock_t interval)
 {
-  set_timer (ITIMER_REAL, first, interval);
+  if (real_timer == NULL)
+    {
+      real_timer_thread = (pthread_self ());
+      real_timer
+	= (dispatch_source_create
+	   (DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT,
+	    (dispatch_get_global_queue (QOS_CLASS_USER_INTERACTIVE, 0))));
+      dispatch_source_set_event_handler_f (real_timer, real_timer_fired);
+      dispatch_resume (real_timer);
+    }
+  dispatch_source_set_timer
+    (real_timer,
+     (dispatch_time (DISPATCH_TIME_NOW, (first * NSEC_PER_MSEC))),
+     ((interval == 0) ? DISPATCH_TIME_FOREVER : (interval * NSEC_PER_MSEC)),
+     0);
 }
 
 void
 OS_real_timer_clear (void)
 {
-  set_timer (ITIMER_REAL, 0, 0);
+  if (real_timer != NULL)
+    dispatch_source_set_timer
+      (real_timer, DISPATCH_TIME_FOREVER, DISPATCH_TIME_FOREVER, 0);
 }
 
 #else /* not HAVE_SETITIMER */
