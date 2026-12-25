@@ -968,9 +968,14 @@ for call, hint in [("(string-pad-left", rb"\(string-pad-left string n #!optional
     send(call); idle(0.2); send("\x1b[Z"); expect(hint)
     send("\x07"); expect(rb"Quit!")
 finish()
-# In mechanics Tab completes scmutils' names (complete-mechanics.txt).
+# In mechanics Tab completes scmutils' names, and Shift-Tab shows a
+# generic operator's parameters from its arity, as MIT Scheme names a
+# primitive's: (dot-product a1 a2) (complete-mechanics.txt).
 start(sys.argv[1])
 prompt()
 send("(Lagrange-equa"); idle(0.2); send("\t"); expect(rb"Lagrange-equations")
+send("\x07"); expect(rb"Quit!")
+prompt()
+send("(dot-product"); idle(0.2); send("\x1b[Z"); expect(rb"\(dot-product a1 a2\)")
 send("\x07"); expect(rb"Quit!")
 finish()

@@ -901,9 +901,31 @@
 			       (and other (rename-header other name))))
 			    (else #f))))
 		  (find-definitions name env)))
-	(and (procedure? value) (procedure-header name value))
+	(and (procedure? value)
+	     (or (procedure-header name value)
+		 (generic-operator-header name value env)))
 	(and (eq? (kind-of name env) 'macro)
 	     (assq name special-form-arglists)))))
+
+;;; scmutils' generic operators (dot-product, sin) are compiled without
+;;; their parameters' names, but they have an arity: (dot-product a1 a2),
+;;; named as MIT Scheme names a primitive's parameters.
+(define (generic-operator-header name operator env)
+  (let ((arity-of (or (value-of 'generic-operator-arity env)
+		      (let ((scmutils (global 'user-generic-environment)))
+			(and scmutils (value-of 'generic-operator-arity scmutils))))))
+    (and (procedure? arity-of)
+	 (let ((arity (safely (lambda () (arity-of operator)) #f)))
+	   (and (procedure-arity? arity)
+		(let ((low (procedure-arity-min arity))
+		      (high (procedure-arity-max arity))
+		      (parameter (lambda (i) (symbol 'a (+ i 1)))))
+		  (cons name
+			(append (map parameter (iota low))
+				(if (and high (> high low))
+				    (cons '#!optional (map parameter (iota (- high low) low)))
+				    '())
+				(if high '() (parameter low))))))))))
 
 (define (rename-header header name)	;((g a) b) -> ((NAME a) b)
   (if (pair? (car header))
@@ -1018,11 +1040,11 @@
 ;;;; References
 
 ;;; Where NAME is used, in the files loaded and the library's sources:
-;;; each place outside strings and comments, with the name of the
-;;; definition it is in (or #f), but not where NAME is defined.  With
-;;; CALLS?, only where it is the operator of a combination.  Found from
-;;; the text, so a local variable of the same name counts too.  At most
-;;; 500, the files loaded first.
+;;; each line where it is, outside strings and comments, at the first
+;;; place on the line, with the name of the definition it is in (or #f),
+;;; but not where NAME is defined.  With CALLS?, only where it is the
+;;; operator of a combination.  Found from the text, so a local variable
+;;; of the same name counts too.  At most 500, the files loaded first.
 (define (ide-references symbol #!optional env calls?)
   (safely
    (lambda ()
@@ -1051,13 +1073,17 @@
 				 (if file
 				     (let* ((starts (car index))
 					    (line (index-line starts (car place))))
-				       (set! found
-					     (cons (list file line
-							 (- (car place) (vector-ref starts line))
-							 (and definition (car definition)))
-						   found))
-				       (set! count (+ count 1))
-				       (if (>= count 500) (enough #f))))))))
+				       (if (not (and (pair? found)
+						     (same-line? (car found) (list file line))))
+					   (begin
+					     (set! found
+						   (cons (list file line
+							       (- (car place)
+								  (vector-ref starts line))
+							       (and definition (car definition)))
+							 found))
+					     (set! count (+ count 1))
+					     (if (>= count 500) (enough #f))))))))))
 		       places)))))
 	    (append (current-file-sources)
 		    (append-map (lambda (library) (map cdr (library-sources library)))
