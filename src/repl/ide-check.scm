@@ -1,20 +1,22 @@
 ;;;; What a file's text defines, and what is wrong in it
 ;;;
-;;; For editors (lsp.scm, and the others' servers), from the text alone:
-;;; nothing in it is evaluated, expanded or loaded.
+;;; For lsp.scm, from the text alone: nothing in it is evaluated,
+;;; expanded or loaded.
 ;;;
-;;;   (ide-file-symbols TEXT)
-;;;     => ((name kind start-line start-col end-line end-col) ...)
-;;;     the top-level definitions, in order: NAME a string, KIND procedure,
-;;;     variable, macro or record, the range that of the whole form.
-;;;   (ide-diagnostics TEXT ENV)
-;;;     => ((start-line start-col end-line end-col severity message) ...)
-;;;     SEVERITY error, warning or hint, in the order of the text.
-;;;
-;;; Lines and columns count from 0, a column in characters.  ENV is the
+;;; (check-text TEXT ENV LOADER WORKSPACE) gives the whole analysis:
+;;; scopes, what each name refers to, and the calls; check-diagnostics,
+;;; what is wrong, ((start end severity message) ...) in the order of the
+;;; text, by offsets, SEVERITY error, warning or hint; check-position, an
+;;; offset's (line . column), from 0, a column in characters.  ENV is the
 ;;; environment the text is meant for: what is bound there, and the
 ;;; arities of the procedures it holds, are its only knowledge of names
-;;; the text does not define.
+;;; the text does not define.  LOADER, if not #f, is given the string
+;;; of each (load "file") at the top level and returns the names that
+;;; file defines, ((name kind file line column arity [header]) ...), or
+;;; #f if it cannot be read.  WORKSPACE, if not #f, is given a name that
+;;; the text does not define and returns such an entry if another file
+;;; defines it, or #f: those files are loaded at the REPL, as the files of
+;;; a book's chapters are.
 ;;;
 ;;; What is reported:
 ;;; - what the reader would refuse: a ( or a string never closed, a ) too
@@ -31,15 +33,6 @@
 ;;; assigned anywhere (set!, fluid-let) or defined twice has no known
 ;;; arity; and a file that loads or includes what cannot be read defines
 ;;; names that are not known, so names are not reported in it.
-;;;
-;;; (check-text TEXT ENV LOADER WORKSPACE) gives lsp.scm the whole
-;;; analysis: scopes, what each name refers to, and the calls.  LOADER, if
-;;; not #f, is given the string of each (load "file") at the top level and
-;;; returns the names that file defines, ((name kind file line column
-;;; arity [header]) ...), or #f if it cannot be read.  WORKSPACE, if not
-;;; #f, is given a name that the text does not define and returns such an
-;;; entry if another file defines it, or #f: those files are loaded at the
-;;; REPL, as the files of a book's chapters are.
 
 (declare (usual-integrations))
 
@@ -193,7 +186,8 @@
 			 (make-node kind start i tail (reverse! items) #t))
 			((eq? datum 'dot)
 			 (if (or (null? items) tail (not (eq? kind 'list)))
-			     (error! (- i 1) i "a . must come after a datum, before the last"))
+			     (error! (- i 1) i
+				     "a . must come after a datum, before the last"))
 			 (let ((next (read-datum)))
 			   (if (node? next)
 			       (loop items next #f)
@@ -273,15 +267,19 @@
 			    (set! i (if nl (+ nl 1) n))
 			    (read-datum)))
 			 ((string-prefix? "#!" token)
-			  (checked-constant start end
-					    (string-append token " is not a name the reader knows")))
+			  (checked-constant
+			   start end
+			   (string-append token " is not a name the reader knows")))
 			 ((memv (string-ref token (min 1 (- (string-length token) 1)))
 				'(#\x #\X #\b #\B #\o #\O #\d #\D #\e #\E #\i #\I))
-			  (checked-constant start end (string-append token " is not a number")))
-			 (else
 			  (checked-constant start end
-					    (string-append "MIT Scheme reads nothing that starts "
-							   (substring token 0 (min 2 (string-length token)))))))))))))
+					    (string-append token " is not a number")))
+			 (else
+			  (checked-constant
+			   start end
+			   (string-append
+			    "MIT Scheme reads nothing that starts "
+			    (substring token 0 (min 2 (string-length token)))))))))))))
 
     ;; #N= or #N#: the offset of its = or #.
     (define (label-end j)
@@ -414,20 +412,6 @@
 		(loop low (- middle 1))))
 	  (cons low (- i (vector-ref starts low)))))))
 
-;;; The offset of LINE and COLUMN, kept inside the text and the line.
-(define (position->offset parsed line column)
-  (let* ((starts (parsed-line-starts parsed))
-	 (text (parsed-text parsed))
-	 (n (string-length text)))
-    (cond ((< line 0) 0)
-	  ((>= line (vector-length starts)) n)
-	  (else
-	   (let* ((start (vector-ref starts line))
-		  (end (if (< (+ line 1) (vector-length starts))
-			   (- (vector-ref starts (+ line 1)) 1)
-			   n)))
-	     (min (+ start (max column 0)) end))))))
-
 ;;;; Scopes and bindings
 
 ;;; A name the text binds.  KIND is procedure, variable, macro, record or
@@ -527,18 +511,18 @@
 
 (define the-check #f)
 
+(define (new-check parsed environment loader workspace)
+  (make-check parsed environment loader workspace
+	      (make-strong-eqv-hash-table) (make-strong-eqv-hash-table)
+	      (make-strong-eqv-hash-table) (make-strong-eqv-hash-table)
+	      (make-strong-eqv-hash-table) '() '() '() 0 #f '()))
+
 (define (check-text text environment #!optional loader workspace)
   (let ((check
-	 (make-check (parse-text text)
-		     environment
-		     (if (default-object? loader) #f loader)
-		     (if (default-object? workspace) #f workspace)
-		     (make-strong-eqv-hash-table)
-		     (make-strong-eqv-hash-table)
-		     (make-strong-eqv-hash-table)
-		     (make-strong-eqv-hash-table)
-		     (make-strong-eqv-hash-table)
-		     '() '() '() 0 #f '())))
+	 (new-check (parse-text text)
+		    environment
+		    (if (default-object? loader) #f loader)
+		    (if (default-object? workspace) #f workspace))))
     (fluid-let ((the-check check))
       (let ((forms (parsed-forms (check-parsed check))))
 	(note-assignments! forms)
@@ -673,22 +657,26 @@
     (let walk ((node-list forms))
       (for-each
        (lambda (node)
-	 (if (memq (node-kind node) '(list vector quote quasiquote unquote unquote-splicing))
+	 (if (memq (node-kind node)
+		   '(list vector quote quasiquote unquote unquote-splicing))
 	     (let ((items (node-items node)))
-	       (if (and (eq? (node-kind node) 'list) (pair? items) (symbol-node? (car items)))
+	       (if (and (eq? (node-kind node) 'list)
+			(pair? items)
+			(symbol-node? (car items)))
 		   (case (node-datum (car items))
 		     ((set!)
 		      (if (and (pair? (cdr items)) (symbol-node? (cadr items)))
 			  (hash-table-set! assigned (node-datum (cadr items)) #t)))
 		     ((fluid-let)
 		      (if (and (pair? (cdr items)) (list-node? (cadr items)))
-			  (for-each (lambda (b)
-				      (if (and (list-node? b) (pair? (node-items b))
-					       (symbol-node? (car (node-items b))))
-					  (hash-table-set! assigned
-							   (node-datum (car (node-items b)))
-							   #t)))
-				    (node-items (cadr items)))))))
+			  (for-each
+			   (lambda (b)
+			     (if (and (list-node? b) (pair? (node-items b))
+				      (symbol-node? (car (node-items b))))
+				 (hash-table-set! assigned
+						  (node-datum (car (node-items b)))
+						  #t)))
+			   (node-items (cadr items)))))))
 	       (walk items))))
        node-list))))
 
@@ -880,7 +868,8 @@
 		       (value (option-value option)))
 		   (case key
 		     ((conc-name)
-		      (set! conc (cond ((symbol-node? value) (symbol->string (node-datum value)))
+		      (set! conc (cond ((symbol-node? value)
+					(symbol->string (node-datum value)))
 				       ((eq? (node-kind (or value option)) 'string)
 					(or (string-node-value value) ""))
 				       (else ""))))
@@ -920,7 +909,8 @@
 (define (define-coordinate! node form scope)
   (define! node 'variable form scope)
   (for-each (lambda (prefix)
-	      (let ((binding (define! (symbol prefix (node-datum node)) 'variable form scope)))
+	      (let ((binding
+		     (define! (symbol prefix (node-datum node)) 'variable form scope)))
 		(if (not (binding-node binding))
 		    (set-binding-node! binding node))))
 	    '("d/d" "d")))
@@ -930,7 +920,10 @@
 (define (for-each-formal procedure formals)
   (cond ((symbol-node? formals) (procedure formals) '(0 . #f))
 	((list-node? formals)
-	 (let loop ((items (node-items formals)) (mode 'required) (required 0) (optional 0))
+	 (let loop ((items (node-items formals))
+		    (mode 'required)
+		    (required 0)
+		    (optional 0))
 	   (cond ((pair? items)
 		  (let ((item (car items)))
 		    (cond ((symbol-node? item)
@@ -1071,11 +1064,7 @@
       (note-region! from to inner)
       (make-proc-shape arity result))))
 
-(define (form-end node) (node-end node))
-
 ;;;; Special forms
-
-(define (walk-quote node items scope) node items scope #f)
 
 (define (walk-quasiquote-form node items scope)
   node
@@ -1086,16 +1075,18 @@
   (if (pair? (cdr items))
       (walk-procedure (cadr items)
 		      (lambda (inner) (walk-body (cddr items) inner))
-		      scope (node-end (cadr items)) (form-end node))
+		      scope (node-end (cadr items)) (node-end node))
       #f))
 
 (define (walk-named-lambda node items scope)
-  (if (and (pair? (cdr items)) (list-node? (cadr items)) (pair? (node-items (cadr items))))
+  (if (and (pair? (cdr items))
+	   (list-node? (cadr items))
+	   (pair? (node-items (cadr items))))
       (let ((header (cadr items)))
 	(walk-procedure (make-node 'list (node-start header) (node-end header)
 				   (node-datum header) (cdr (node-items header)) #t)
 			(lambda (inner) (walk-body (cddr items) inner))
-			scope (node-end header) (form-end node)))
+			scope (node-end header) (node-end node)))
       #f))
 
 (define (walk-case-lambda node items scope)
@@ -1105,7 +1096,8 @@
      (lambda (clause)
        (if (and (list-node? clause) (pair? (node-items clause)))
 	   (let ((shape (walk-procedure (car (node-items clause))
-					(lambda (inner) (walk-body (cdr (node-items clause)) inner))
+					(lambda (inner)
+					  (walk-body (cdr (node-items clause)) inner))
 					scope (node-end (car (node-items clause)))
 					(node-end clause))))
 	     (set! arities (cons (proc-shape-arity shape) arities)))))
@@ -1128,7 +1120,8 @@
 		       (walk-inner (lambda (inner) (walk-body body inner))))
 	      (if (and (list-node? target) (pair? (node-items target)))
 		  (let* ((formals (make-node 'list (node-start target) (node-end target)
-					     (node-datum target) (cdr (node-items target)) #t))
+					     (node-datum target) (cdr (node-items target))
+					     #t))
 			 (walk-this
 			  (lambda (scope)
 			    (walk-procedure formals walk-inner scope
@@ -1173,7 +1166,9 @@
 		       (make-proc-shape (cons count count) #f))))
 	(for-each (lambda (spec shape) (define! (car spec) 'variable node inner shape))
 		  specs shapes)
-	(note-region! (if bindings (node-end bindings) (node-end node)) (form-end node) inner)
+	(note-region! (if bindings (node-end bindings) (node-end node))
+		      (node-end node)
+		      inner)
 	(walk-body body inner))
       #f))
 
@@ -1200,7 +1195,7 @@
 	      (define! (caar specs) 'variable node inner shape)
 	      (loop (cdr specs) inner))
 	    (let ((inner (inner-scope scope)))
-	      (note-region! (node-end (cadr items)) (form-end node) inner)
+	      (note-region! (node-end (cadr items)) (node-end node) inner)
 	      (walk-body (cddr items) inner))))
       #f))
 
@@ -1208,8 +1203,10 @@
   (if (pair? (cdr items))
       (let* ((specs (binding-specs (cadr items)))
 	     (inner (inner-scope scope))
-	     (bindings (map (lambda (spec) (define! (car spec) 'variable node inner)) specs)))
-	(note-region! (node-start (cadr items)) (form-end node) inner)
+	     (bindings
+	      (map (lambda (spec) (define! (car spec) 'variable node inner))
+		   specs)))
+	(note-region! (node-start (cadr items)) (node-end node) inner)
 	(for-each (lambda (spec binding)
 		    (set-binding-shape! binding (walk-forms (cdr spec) inner)))
 		  specs bindings)
@@ -1225,7 +1222,7 @@
 		    (if (pair? (cdr spec)) (walk (cadr spec) scope)))
 		  specs)
 	(for-each (lambda (spec) (define! (car spec) 'variable node inner #f)) specs)
-	(note-region! (node-end (cadr items)) (form-end node) inner)
+	(note-region! (node-end (cadr items)) (node-end node) inner)
 	(for-each (lambda (spec)
 		    (if (and (pair? (cdr spec)) (pair? (cddr spec)))
 			(walk-forms (cddr spec) inner)))
@@ -1254,13 +1251,14 @@
 	      (if (and (list-node? spec) (pair? (node-items spec)))
 		  (begin
 		    (walk-forms (cdr (node-items spec)) (if sequential? inner outer))
-		    (for-each-formal (lambda (name) (define! name 'variable node inner #f))
-				     (car (node-items spec)))))
+		    (for-each-formal
+		     (lambda (name) (define! name 'variable node inner #f))
+		     (car (node-items spec)))))
 	      (if sequential?
 		  (loop (cdr specs) inner (inner-scope inner))
 		  (loop (cdr specs) outer inner)))
 	    (begin
-	      (note-region! (node-end (cadr items)) (form-end node) inner)
+	      (note-region! (node-end (cadr items)) (node-end node) inner)
 	      (walk-body (cddr items) inner))))
       #f))
 
@@ -1272,7 +1270,7 @@
 	(let ((inner (inner-scope scope)))
 	  (for-each-formal (lambda (name) (define! name 'variable node inner #f))
 			   (cadr items))
-	  (note-region! (node-end (caddr items)) (form-end node) inner)
+	  (note-region! (node-end (caddr items)) (node-end node) inner)
 	  (walk-body (cdddr items) inner)))
       #f))
 
@@ -1296,7 +1294,7 @@
 			(if (list-node? spec) (walk-forms (node-items spec) scope)))
 		      (node-items (cadr items))))
 	(let ((inner (inner-scope scope)))
-	  (note-region! (node-end (cadr items)) (form-end node) inner)
+	  (note-region! (node-end (cadr items)) (node-end node) inner)
 	  (walk-body (cddr items) inner)))
       #f))
 
@@ -1307,9 +1305,7 @@
 
 (define (walk-begin node items scope)
   node
-  (if scope
-      (walk-forms (cdr items) scope)
-      (walk-forms (cdr items) #f)))
+  (walk-forms (cdr items) scope))
 
 (define (walk-operands node items scope)	;when, unless, and, or, ...
   node
@@ -1355,7 +1351,9 @@
   (if (pair? (cdr items))
       (let ((spec (cadr items))
 	    (inner (inner-scope scope)))
-	(if (and (list-node? spec) (pair? (node-items spec)) (symbol-node? (car (node-items spec))))
+	(if (and (list-node? spec)
+		 (pair? (node-items spec))
+		 (symbol-node? (car (node-items spec))))
 	    (begin
 	      (define! (car (node-items spec)) 'variable node inner #f)
 	      (note-region! (node-start spec) (node-end spec) inner)
@@ -1375,10 +1373,6 @@
 	    (cdr items))
   #f)
 
-(define (walk-define-structure node items scope)
-  node items scope
-  #f)
-
 (define (walk-define-syntax node items scope)
   node
   (if (and (pair? (cdr items)) (symbol-node? (cadr items)))
@@ -1391,7 +1385,7 @@
       (let ((inner (inner-scope scope)))
 	(for-each (lambda (spec) (define! (car spec) 'macro node inner))
 		  (binding-specs (cadr items)))
-	(note-region! (node-end (cadr items)) (form-end node) inner)
+	(note-region! (node-end (cadr items)) (node-end node) inner)
 	(walk-body (cddr items) inner))
       #f))
 
@@ -1437,14 +1431,14 @@
 	(walk (caddr items) scope)
 	(for-each (lambda (name) (define-coordinate! name node inner))
 		  (coordinate-names (cadr items)))
-	(note-region! (node-end (caddr items)) (form-end node) inner)
+	(note-region! (node-end (caddr items)) (node-end node) inner)
 	(walk-body (cdddr items) inner))
       #f))
 
 ;;; By name: they count only where the name is a macro of the environment
 ;;; that the file does not rebind.
 (define special-forms
-  `((quote . ,walk-quote)
+  `((quote . ,walk-nothing)
     (quasiquote . ,walk-quasiquote-form)
     (lambda . ,walk-lambda)
     (named-lambda . ,walk-named-lambda)
@@ -1479,7 +1473,7 @@
     (case . ,walk-case)
     (guard . ,walk-guard)
     (define-record-type . ,walk-define-record-type)
-    (define-structure . ,walk-define-structure)
+    (define-structure . ,walk-nothing)
     (define-syntax . ,walk-define-syntax)
     (let-syntax . ,walk-let-syntax)
     (let*-syntax . ,walk-let-syntax)
@@ -1503,7 +1497,8 @@
 ;;; ((start end severity message) ...), by offsets, in order.
 (define (check-diagnostics check)
   (fluid-let ((the-check check))
-    (sort (append (map (lambda (error) (list (car error) (cadr error) 'error (caddr error)))
+    (sort (append (map (lambda (error)
+			 (list (car error) (cadr error) 'error (caddr error)))
 		       (parsed-errors (check-parsed check)))
 		  (arity-diagnostics check)
 		  (unbound-diagnostics check))
@@ -1658,8 +1653,8 @@
 (define names-phrase (access names-phrase (->environment '(runtime command-line))))
 
 ;;; The names bound in ENVIRONMENT and its ancestors, as strings with
-;;; their letter counts, and the suggestions made from them: kept while the environment has the same
-;;; number of names of its own.
+;;; their letter counts, and the suggestions made from them: kept while
+;;; the environment has the same number of names of its own.
 (define (environment-names environment)
   (if (not environment)
       '()
@@ -1672,18 +1667,21 @@
 		    (list environment
 			  stamp
 			  (let loop ((environment environment) (names '()))
-			    (let ((names (fold (lambda (name names)
-						 (if (symbol? name)
-						     (let ((string (symbol->string name)))
-						       (cons (cons string (letter-counts string))
-							     names))
-						     names))
-					       names
-					       (environment-bound-names environment))))
+			    (let ((names (add-own-names environment names)))
 			      (if (environment-has-parent? environment)
 				  (loop (environment-parent environment) names)
 				  names)))))))
 	(caddr environment-names-cache))))
+
+;;; ENVIRONMENT's own names, with their letter counts, before NAMES.
+(define (add-own-names environment names)
+  (fold (lambda (name names)
+	  (if (symbol? name)
+	      (let ((string (symbol->string name)))
+		(cons (cons string (letter-counts string)) names))
+	      names))
+	names
+	(environment-bound-names environment)))
 
 (define environment-names-cache (list #f #f '()))
 (define environment-suggestions (make-equal-hash-table))
@@ -1758,70 +1756,65 @@
 (define (check-position check offset)
   (offset->position (check-parsed check) offset))
 
-(define (check-offset check line column)
-  (position->offset (check-parsed check) line column))
-
 (define (check-text-string check)
   (parsed-text (check-parsed check)))
 
 ;;; The top-level definitions: ((name-node kind form) ...), in order.
 (define (file-definitions parsed)
-  (let ((check (make-check parsed #f #f #f
-			   (make-strong-eqv-hash-table) (make-strong-eqv-hash-table)
-			   (make-strong-eqv-hash-table) (make-strong-eqv-hash-table)
-			   (make-strong-eqv-hash-table) '() '() '() 0 #f '())))
+  (let ((check (new-check parsed #f #f #f)))
     (fluid-let ((the-check check))
       (collect-definitions! (parsed-forms parsed) #f))
     (reverse (check-definitions check))))
 
-;;; The arity of a top-level definition, from its form, or #f.  Of a
-;;; curried one, (define ((f a) b) ...), that of (f a).
-(define (definition-arity name-node form)
-  (and (list-node? form)
-       (let ((items (node-items form)))
-	 (and (pair? items)
-	      (pair? (cdr items))
-	      (let ((target (let loop ((target (cadr items)))
-			      (if (and (list-node? target)
-				       (pair? (node-items target))
-				       (list-node? (car (node-items target))))
-				  (loop (car (node-items target)))
-				  target))))
-		(cond ((and (list-node? target)
-			    (pair? (node-items target))
-			    (eq? (car (node-items target)) name-node))
-		       (for-each-formal (lambda (node) node)
-					(make-node 'list 0 0 (node-datum target)
-						   (cdr (node-items target)) #t)))
-		      ((and (eq? target name-node)
-			    (pair? (cddr items))
-			    (list-node? (caddr items))
-			    (let ((value (node-items (caddr items))))
-			      (and (pair? value)
-				   (named? (car value) 'lambda)
-				   (pair? (cdr value))
-				   (for-each-formal (lambda (node) node) (cadr value))))))
-		      (else #f)))))))
+;;; How the top-level definition FORM of NAME-NODE in TEXT is called:
+;;; (arity . header), each #f if it is not a procedure's.  The arity is
+;;; as for-each-formal gives it; the header, "(name a b)", as the text
+;;; spells it.  Of a curried definition, (define ((f a) b) ...), those
+;;; of (f a).
+(define (definition-signature text name-node form)
+  (or (and (list-node? form)
+	   (let ((items (node-items form)))
+	     (and (pair? items)
+		  (pair? (cdr items))
+		  (let ((target (let loop ((target (cadr items)))
+				  (if (and (list-node? target)
+					   (pair? (node-items target))
+					   (list-node? (car (node-items target))))
+				      (loop (car (node-items target)))
+				      target))))
+		    (cond ((and (list-node? target)
+				(pair? (node-items target))
+				(eq? (car (node-items target)) name-node))
+			   (cons (for-each-formal
+				  (lambda (node) node)
+				  (make-node 'list 0 0 (node-datum target)
+					     (cdr (node-items target)) #t))
+				 (one-line (node-text text target))))
+			  ((and (eq? target name-node)
+				(pair? (cddr items))
+				(list-node? (caddr items)))
+			   (let ((value (node-items (caddr items))))
+			     (and (pair? value)
+				  (named? (car value) 'lambda)
+				  (pair? (cdr value))
+				  (let ((formals (cadr value)))
+				    (cons (for-each-formal (lambda (node) node) formals)
+					  (lambda-header text name-node formals))))))
+			  (else #f))))))
+      '(#f . #f)))
 
-;;;; What other editors call
+;;; "(name a b)" for (define name (lambda (a b) ...)).
+(define (lambda-header text name-node formals)
+  (string-append "(" (symbol->string (node-datum name-node))
+		 (let ((s (node-text text formals)))
+		   (cond ((not (list-node? formals)) (string-append " . " s ")"))
+			 ((> (string-length s) 2)
+			  (string-append " " (substring s 1 (string-length s))))
+			 (else ")")))))
 
-(define (ide-file-symbols text)
-  (let ((parsed (parse-text text)))
-    (map (lambda (definition)
-	   (let ((node (car definition))
-		 (form (caddr definition)))
-	     (let ((start (offset->position parsed (node-start form)))
-		   (end (offset->position parsed (node-end form))))
-	       (list (symbol->string (node-datum node))
-		     (cadr definition)
-		     (car start) (cdr start) (car end) (cdr end)))))
-	 (file-definitions parsed))))
+(define (node-text text node)
+  (substring text (node-start node) (node-end node)))
 
-(define (ide-diagnostics text environment)
-  (let ((check (check-text text environment)))
-    (map (lambda (diagnostic)
-	   (let ((start (check-position check (car diagnostic)))
-		 (end (check-position check (cadr diagnostic))))
-	     (list (car start) (cdr start) (car end) (cdr end)
-		   (caddr diagnostic) (cadddr diagnostic))))
-	 (check-diagnostics check))))
+(define (one-line string)
+  (decorated-string-append "" " " ""
+			   (burst-string string char-whitespace? #t)))

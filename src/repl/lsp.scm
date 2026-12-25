@@ -204,9 +204,10 @@
 		    ((#\tab) "\\t")
 		    (else
 		     (and (< (char->integer c) #x20)
-			  (string-append "\\u"
-					 (string-pad-left
-					  (number->string (char->integer c) 16) 4 #\0)))))))
+			  (string-append
+			   "\\u"
+			   (string-pad-left (number->string (char->integer c) 16)
+					    4 #\0)))))))
 	    (if escape
 		(begin
 		  (if (< start i) (out (substring string start i)))
@@ -224,8 +225,10 @@
 (define channel-read (access channel-read primitive-io))
 (define channel-write-block (access channel-write-block primitive-io))
 (define test-for-io-on-channel (access test-for-io-on-channel primitive-io))
-(define register-timer-event (access register-timer-event (->environment '(runtime thread))))
-(define deregister-timer-event (access deregister-time-event (->environment '(runtime thread))))
+(define thread-package (->environment '(runtime thread)))
+(define register-timer-event (access register-timer-event thread-package))
+(define deregister-timer-event (access deregister-time-event thread-package))
+(define program-name (access program-name (->environment '(runtime command-line))))
 
 (define input-buffer (make-bytevector 65536))
 (define input-start 0)
@@ -326,20 +329,25 @@
 (define (send-notification method params)
   (send-message `(("jsonrpc" . "2.0") ("method" . ,method) ("params" . ,params))))
 
+(define (without-errors thunk default) ;THUNK's value, or DEFAULT if it fails
+  (call-with-current-continuation
+    (lambda (k)
+      (with-exception-handler
+	  (lambda (condition) condition (k default))
+	thunk))))
+
 (define log-file #f)
 
 (define (log-line . items)
   (if log-file
-      (call-with-current-continuation
-	(lambda (k)
-	  (with-exception-handler
-	      (lambda (condition) condition (k #f))
-	    (lambda ()
-	      (call-with-append-file log-file
-		(lambda (port)
-		  (for-each (lambda (item) (display item port) (write-char #\space port))
-			    items)
-		  (newline port)))))))))
+      (without-errors
+       (lambda ()
+	 (call-with-append-file log-file
+	   (lambda (port)
+	     (for-each (lambda (item) (display item port) (write-char #\space port))
+		       items)
+	     (newline port))))
+       #f)))
 
 ;;;; Documents
 
@@ -360,7 +368,6 @@
   (let ((entry (assoc uri documents)))
     (and entry (cdr entry))))
 
-;;; The analysis of DOCUMENT's text as it is now.
 ;;; The analysis of DOCUMENT's text as it is, with the workspace as it is.
 (define (document-check document)
   (ensure-workspace!)
@@ -404,37 +411,23 @@
 	(known (hash-table-ref/default loaded-files path #f)))
     (if (and known (eqv? (car known) time))
 	(cdr known)
-	(let* ((text (read-file-text path))
+	(let* ((text (ide-source-text path))
 	       (definitions
 		 (and text
 		      (let ((parsed (parse-text text)))
 			(map (lambda (definition)
-			       (let ((node (car definition))
-				     (position (offset->position parsed (node-start (car definition)))))
+			       (let* ((node (car definition))
+				      (position
+				       (offset->position parsed (node-start node)))
+				      (signature
+				       (definition-signature text node
+							     (caddr definition))))
 				 (list (node-datum node) (cadr definition) path
 				       (car position) (cdr position)
-				       (definition-arity node (caddr definition))
-				       (form-header text node (caddr definition)
-						    (node-datum node)))))
+				       (car signature) (cdr signature))))
 			     (file-definitions parsed))))))
 	  (hash-table-set! loaded-files path (cons time definitions))
 	  definitions))))
-
-(define (read-file-text path)		;UTF-8, else Latin-1; or #f
-  (call-with-current-continuation
-    (lambda (k)
-      (with-exception-handler
-	  (lambda (condition) condition (k #f))
-	(lambda ()
-	  (let ((bytes (call-with-port (open-binary-input-file path)
-			 (lambda (port)
-			   (let ((bytes (read-bytevector (file-length path) port)))
-			     (if (eof-object? bytes) (bytevector) bytes))))))
-	    (call-with-current-continuation
-	      (lambda (k2)
-		(with-exception-handler
-		    (lambda (condition) condition (k2 (iso8859-1->string bytes)))
-		  (lambda () (utf8->string bytes)))))))))))
 
 ;;; Apply a didChange's change: a range and its new text, or a whole text.
 (define (apply-change text change)
@@ -485,7 +478,8 @@
 			 (let ((uri (json-ref folder "uri")))
 			   (and (string? uri) (uri->path uri))))
 		       (vector->list folders)))
-	  ((string? root-uri) (let ((path (uri->path root-uri))) (if path (list path) '())))
+	  ((string? root-uri)
+	   (let ((path (uri->path root-uri))) (if path (list path) '())))
 	  ((string? root-path) (list root-path))
 	  (else '()))))
 
@@ -507,7 +501,8 @@
 		       '())))))
     (let ((removed (paths "removed")))
       (set-workspace-roots!
-       (append (remove (lambda (path) (any (lambda (other) (same-path? path other)) removed))
+       (append (remove (lambda (path)
+			 (any (lambda (other) (same-path? path other)) removed))
 		       (map car workspace-roots))
 	       (paths "added"))))
     (hash-table-walk workspace-files
@@ -575,13 +570,6 @@
 		(workspace-changed! #f))
 	    (loop))))))
 
-(define (without-errors thunk default)
-  (call-with-current-continuation
-    (lambda (k)
-      (with-exception-handler
-	  (lambda (condition) condition (k default))
-	thunk))))
-
 (define (scheme-file-name? name)
   (and (> (string-length name) 4) (string-suffix-ci? ".scm" name)))
 
@@ -604,26 +592,20 @@
 	      workspace-roots))))
 
 (define (folder-names folder)		;sorted, or () if it cannot be read
-  (call-with-current-continuation
-    (lambda (k)
-      (with-exception-handler
-	  (lambda (condition) condition (k '()))
-	(lambda ()
-	  (let ((channel (directory-channel-open (path-join folder ""))))
-	    (let loop ((names '()))
-	      (let ((name (directory-channel-read channel)))
-		(if name
-		    (loop (if (member name '("." "..")) names (cons name names)))
-		    (begin
-		      (directory-channel-close channel)
-		      (sort names string<?)))))))))))
+  (without-errors
+   (lambda ()
+     (let ((channel (directory-channel-open (path-join folder ""))))
+       (let loop ((names '()))
+	 (let ((name (directory-channel-read channel)))
+	   (if name
+	       (loop (if (member name '("." "..")) names (cons name names)))
+	       (begin
+		 (directory-channel-close channel)
+		 (sort names string<?)))))))
+   '()))
 
 (define (safe-file-length path)
-  (call-with-current-continuation
-    (lambda (k)
-      (with-exception-handler
-	  (lambda (condition) condition (k #f))
-	(lambda () (file-length path))))))
+  (without-errors (lambda () (file-length path)) #f))
 
 ;;; PATH's definitions, as saved, unless it is open.  FRESH?: read it
 ;;; again even if its time has not changed (it counts seconds).
@@ -646,14 +628,14 @@
 	(set-workspace-entries!
 	 (path-key path)
 	 (map (lambda (definition)
-		(let ((node (car definition))
-		      (form (caddr definition)))
-		  (let ((position (check-position check (node-start node))))
-		    (list (node-datum node) (cadr definition) path
-			  (car position) (cdr position)
-			  (definition-arity node form)
-			  (form-header (check-text-string check) node form
-				       (node-datum node))))))
+		(let* ((node (car definition))
+		       (position (check-position check (node-start node)))
+		       (signature
+			(definition-signature (check-text-string check) node
+					      (caddr definition))))
+		  (list (node-datum node) (cadr definition) path
+			(car position) (cdr position)
+			(car signature) (cdr signature))))
 	      (check-definitions check))))))
 
 ;;; ENTRIES (#f: none) are now those of the file KEY.  When a name or an
@@ -661,8 +643,9 @@
 (define (set-workspace-entries! key entries)
   (let ((old (hash-table-ref/default workspace-files key '())))
     (for-each (lambda (entry)
-		(let ((others (remove (lambda (item) (equal? (car item) key))
-				      (hash-table-ref/default workspace-names (car entry) '()))))
+		(let ((others
+		       (remove (lambda (item) (equal? (car item) key))
+			       (hash-table-ref/default workspace-names (car entry) '()))))
 		  (if (pair? others)
 		      (hash-table-set! workspace-names (car entry) others)
 		      (hash-table-delete! workspace-names (car entry)))))
@@ -698,8 +681,10 @@
 (define (workspace-lookup path)
   (let ((key (and path (path-key path))))
     (lambda (name)
-      (let ((entries (filter-map (lambda (item) (and (not (equal? (car item) key)) (cdr item)))
-				 (hash-table-ref/default workspace-names name '()))))
+      (let ((entries
+	     (filter-map (lambda (item)
+			   (and (not (equal? (car item) key)) (cdr item)))
+			 (hash-table-ref/default workspace-names name '()))))
 	(and (pair? entries)
 	     (let ((first (car entries)))
 	       (if (every (lambda (entry)
@@ -715,7 +700,8 @@
 		     (lambda (name items found)
 		       (let ((string (symbol->string name)))
 			 (if (and (string-prefix? prefix string)
-				  (any (lambda (item) (not (equal? (car item) key))) items))
+				  (any (lambda (item) (not (equal? (car item) key)))
+				       items))
 			     (cons (cons string (cadr (cdar items))) found)
 			     found)))
 		     '())))
@@ -727,7 +713,9 @@
 				      (let ((other (uri->path (car entry))))
 					(and other (same-path? other (car location)))))
 				    documents)))
-		(if document (document-text (cdr document)) (read-file-text (car location))))))
+		(if document
+		    (document-text (cdr document))
+		    (ide-source-text (car location))))))
     (and text
 	 (let* ((start (line-start-index text (cadr location)))
 		(form (find (lambda (form) (> (node-end form) (caddr location)))
@@ -856,7 +844,9 @@
   (if (and (pair? message) (equal? (json-ref message "method") "$/cancelRequest"))
       (let* ((id (json-ref message "params" "id"))
 	     (waiting (find (lambda (m)
-			      (and (pair? m) (equal? (json-ref m "id") id) (json-ref m "method")))
+			      (and (pair? m)
+				   (equal? (json-ref m "id") id)
+				   (json-ref m "method")))
 			    queue)))
 	(if waiting
 	    (begin
@@ -868,18 +858,26 @@
   (log-line "exit" code)
   (%exit code))
 
-;;; Handle MESSAGE, with whatever Scheme writes kept off the channel, and
-;;; with any error, or an abort (as when the stack overflows), answered.
+;;; Handle MESSAGE quietly, with an error answered.
 (define (handle-quietly message)
-  (let ((output (open-output-string))
-	(id (and (pair? message) (json-ref message "id")))
+  (let ((id (and (pair? message) (json-ref message "id")))
 	(method (and (pair? message) (json-ref message "method"))))
     (log-line "<-" (or method "reply") (or id ""))
+    (let ((failure (call-quietly (lambda () (handle message)))))
+      (if (and failure id method)
+	  (send-error id -32603 failure)))))
+
+;;; Call THUNK with whatever Scheme writes kept off the channel.  Any
+;;; error, or an abort (as when the stack overflows), is logged, and its
+;;; report returned; else #f.
+(define (call-quietly thunk)
+  (let ((output (open-output-string)))
     (let ((failure
 	   (call-with-current-continuation
 	     (lambda (k)
 	       (with-restart 'abort "Back to the language server."
-		   (lambda (#!optional message) (k (if (string? message) message "aborted")))
+		   (lambda (#!optional message)
+		     (k (if (string? message) message "aborted")))
 		   values
 		 (lambda ()
 		   (with-exception-handler
@@ -892,15 +890,12 @@
 				      (notification-output-port output)
 				      (trace-output-port output)
 				      (param:suppress-loading-message? #t))
-			 (handle message))
+			 (thunk))
 		       #f))))))))
       (let ((written (get-output-string output)))
 	(if (not (string-null? written)) (log-line "output:" written)))
-      (if failure
-	  (begin
-	    (log-line "failed:" failure)
-	    (if (and id method)
-		(send-error id -32603 failure)))))))
+      (if failure (log-line "failed:" failure))
+      failure)))
 
 (define (handle message)
   (cond ((and (pair? message) (eq? (car message) 'bad))
@@ -944,8 +939,8 @@
 			   (<= (document-deadline document) now))
 		      (begin
 			(set-document-deadline! document #f)
-			(handle-quietly `(("method" . "$/publish")
-					  ("params" . (("uri" . ,(document-uri document))))))))))
+			(call-quietly
+			 (lambda () (publish-diagnostics! document)))))))
 	      documents)))
 
 ;;; Not again if nothing changed, as when another file's names did.
@@ -957,7 +952,8 @@
 	    ("diagnostics"
 	     . ,(list->vector
 		 (map (lambda (diagnostic)
-			`(("range" . ,(check-range check (car diagnostic) (cadr diagnostic)))
+			`(("range"
+			   . ,(check-range check (car diagnostic) (cadr diagnostic)))
 			  ("severity" . ,(case (caddr diagnostic)
 					 ((error) 1) ((warning) 2) ((hint) 4) (else 3)))
 			  ("source" . ,(program-name))
@@ -1021,7 +1017,7 @@
 
 (define (warm-up!)
   (set! warm 'done)
-  (handle-quietly '(("method" . "$/warm-up"))))
+  (call-quietly (lambda () (ide-definitions 'car environment))))
 
 (define (did-save params)
   (let ((uri (json-ref params "textDocument" "uri")))
@@ -1040,14 +1036,11 @@
 				  (or (json-ref item "version") 0) #f #f
 				  (real-time-clock) #f)))
     (set! documents (cons (cons uri document)
-			  (del-ass uri documents)))
+			  (del-assoc uri documents)))
     (note-file! uri)
     (let ((path (uri->path uri)))
       (if (and path (not client-roots?))
 	  (add-workspace-root! (path-directory path) #f)))))
-
-(define (del-ass key alist)
-  (remove (lambda (entry) (equal? (car entry) key)) alist))
 
 (define (did-change params)
   (let ((document (find-document (json-ref params "textDocument" "uri"))))
@@ -1064,15 +1057,11 @@
 
 (define (did-close params)
   (let ((uri (json-ref params "textDocument" "uri")))
-    (set! documents (del-ass uri documents))
+    (set! documents (del-assoc uri documents))
     (let ((path (uri->path uri)))	;what it defines is what is saved
       (if path (read-workspace-file! path #t)))
     (send-notification "textDocument/publishDiagnostics"
 		       `(("uri" . ,uri) ("diagnostics" . #())))))
-
-(define (publish params)		;from publish-due-diagnostics!
-  (let ((document (find-document (json-ref params "uri"))))
-    (if document (publish-diagnostics! document))))
 
 ;;; The document, its analysis and the offset that PARAMS name.
 (define (at-position params receiver)
@@ -1097,41 +1086,51 @@
   (at-position params
     (lambda (document check offset)
       (let* ((text (check-text-string check))
-	     (start (name-start text offset))
+	     (start (token-start text offset))
 	     (prefix (fold-name (substring text start offset))))
 	(if (in-code? text offset)
-	    (let* ((locals
-		    (filter-map (lambda (entry)
-				  (and (string-prefix? prefix (symbol->string (car entry)))
-				       (completion-item (symbol->string (car entry))
-							(binding-item-kind (cdr entry))
-							(document-uri document))))
-				(scope-bindings-at check offset)))
-		   (path (uri->path (document-uri document)))
-		   (others (filter-map
-			    (lambda (entry)
-			      (and (not (any (lambda (item) (string=? (car entry) (json-ref item "label")))
-					     locals))
-				   (completion-item (car entry) (kind-item-kind (cdr entry))
-						    (document-uri document))))
-			    (sort (workspace-completions prefix path)
-				  (lambda (a b) (string<? (car a) (car b))))))
-		   (locals (append locals others))
-		   (names (remove (lambda (name)
-				    (any (lambda (item) (string=? name (json-ref item "label")))
-					 locals))
-				  (ide-completions prefix environment)))
-		   (limit 300)
-		   (shown (list-head names (min limit (length names)))))
-	      `(("isIncomplete" . ,(or (> (length names) limit) (string-null? prefix)))
-		("items" . ,(list->vector
-			   (append locals
-				   (map (lambda (name)
-					  (completion-item name
-							   (global-item-kind (string->symbol name))
-							   #f))
-					shown))))))
+	    (receive (items names)
+		(completion-candidates check offset prefix
+				       (uri->path (document-uri document)))
+	      (let ((limit 300))
+		`(("isIncomplete" . ,(or (> (length names) limit) (string-null? prefix)))
+		  ("items"
+		   . ,(list->vector
+		       (append
+			(map (lambda (item)
+			       (completion-item (car item) (cdr item)
+						(document-uri document)))
+			     items)
+			(map (lambda (name)
+			       (completion-item name
+						(global-item-kind (string->symbol name))
+						#f))
+			     (list-head names (min limit (length names))))))))))
 	    '(("isIncomplete" . #f) ("items" . #())))))))
+
+;;; What completes PREFIX at OFFSET of CHECK's text, each label once:
+;;; ((label . kind) ...) of the names in scope there, then those the
+;;; other files of the workspace define, sorted; and the labels the
+;;; environment adds.
+(define (completion-candidates check offset prefix path)
+  (let ((kinds (make-equal-hash-table))
+	(items '()))
+    (define (add! label kind)
+      (if (not (hash-table-contains? kinds label))
+	  (begin
+	    (hash-table-set! kinds label kind)
+	    (set! items (cons (cons label kind) items)))))
+    (for-each (lambda (entry)
+		(let ((label (symbol->string (car entry))))
+		  (if (string-prefix? prefix label)
+		      (add! label (binding-item-kind (cdr entry))))))
+	      (scope-bindings-at check offset))
+    (for-each (lambda (entry) (add! (car entry) (kind-item-kind (cdr entry))))
+	      (sort (workspace-completions prefix path)
+		    (lambda (a b) (string<? (car a) (car b)))))
+    (values (reverse! items)
+	    (remove (lambda (label) (hash-table-contains? kinds label))
+		    (ide-completions prefix environment)))))
 
 (define (completion-item name kind uri)
   `(("label" . ,name)
@@ -1156,22 +1155,16 @@
 
 (define (completion-resolve item)
   (let* ((name (json-ref item "data" "name"))
-	 (documentation (and name (name-documentation name (json-ref item "data" "uri")))))
+	 (documentation
+	  (and name (name-documentation name (json-ref item "data" "uri")))))
     (if documentation
-	(append item `(("documentation" . (("kind" . "markdown") ("value" . ,documentation)))))
+	(append item
+		`(("documentation"
+		   . (("kind" . "markdown") ("value" . ,documentation)))))
 	item)))
 
 (define (fold-name name)
   (if (param:reader-fold-case?) (string-foldcase name) name))
-
-(define (name-char? c)
-  (not (or (char-whitespace? c)
-	   (memv c '(#\( #\) #\[ #\] #\" #\; #\' #\` #\, #\|)))))
-
-(define (name-start text offset)
-  (if (and (> offset 0) (name-char? (string-ref text (- offset 1))))
-      (name-start text (- offset 1))
-      offset))
 
 (define (in-code? text offset)		;not in a string or comment
   (eq? 'code (car (scan text offset))))
@@ -1183,16 +1176,16 @@
     (lambda (document check offset)
       (let ((node (check-symbol-at check offset)))
 	(if node
-	    (let ((text (node-documentation check node (document-uri document))))
+	    (let ((text (node-documentation check node)))
 	      (if text
 		  `(("contents" . (("kind" . "markdown") ("value" . ,text)))
 		    ("range" . ,(node-range check node)))
 		  'null))
 	    'null)))))
 
-(define (node-documentation check node uri)
+(define (node-documentation check node)
   (let ((meaning (check-meaning check node)))
-    (cond ((binding? meaning) (binding-documentation check meaning uri))
+    (cond ((binding? meaning) (binding-documentation check meaning))
 	  ((eq? meaning 'global)
 	   (global-documentation (node-datum node)))
 	  (else #f))))
@@ -1207,7 +1200,7 @@
 		      (let ((entry ((workspace-lookup (uri->path uri)) symbol)))
 			(and entry (loaded-binding entry #f))))))))
       (if binding
-	  (binding-documentation (document-check document) binding uri)
+	  (binding-documentation (document-check document) binding)
 	  (global-documentation symbol)))))
 
 ;;; ide-documentation's text is the arglist, a sentence, and the comment
@@ -1245,13 +1238,13 @@
       (newline port))))
 
 ;;; A binding of the text: how it is called, where, and how it starts.
-(define (binding-documentation check binding uri)
-  uri
+(define (binding-documentation check binding)
   (let ((head (binding-header check binding))
 	(where (cond ((binding-node binding)
-		      (string-append "line "
-				     (number->string
-				      (+ 1 (car (check-position check (node-start (binding-node binding))))))))
+		      (let ((start (node-start (binding-node binding))))
+			(string-append
+			 "line "
+			 (number->string (+ 1 (car (check-position check start)))))))
 		     ((binding-location binding)
 		      => (lambda (location)
 			   (string-append (car location) ", line "
@@ -1275,45 +1268,9 @@
   (let ((node (binding-node binding))
 	(form (binding-form binding)))
     (if (and node form)
-	(form-header (check-text-string check) node form (binding-name binding))
+	(cdr (definition-signature (check-text-string check) node form))
 	(let ((location (binding-location binding)))
 	  (and location (pair? (cdddr location)) (cadddr location))))))
-
-;;; The header of FORM, a definition in TEXT of NODE's NAME.
-(define (form-header text node form name)
-  (and (list-node? form)
-	 (let ((items (node-items form)))
-	   (and (pair? items) (pair? (cdr items))
-		(let ((target (cadr items)))
-		  (cond ((and (list-node? target) (not (eq? target node)))
-			 ;; The innermost list whose head is the name.
-			 (let loop ((target target))
-			   (let ((head (and (pair? (node-items target)) (car (node-items target)))))
-			     (cond ((eq? head node)
-				    (one-line (substring text (node-start target) (node-end target))))
-				   ((list-node? head) (loop head))
-				   (else #f)))))
-			((and (eq? target node) (pair? (cddr items)) (list-node? (caddr items)))
-			 (let ((value (node-items (caddr items))))
-			   (and (pair? value)
-				(named? (car value) 'lambda)
-				(pair? (cdr value))
-				(string-append "(" (symbol->string name)
-					       (let ((formals (cadr value)))
-						 (if (list-node? formals)
-						     (let ((s (substring text (node-start formals) (node-end formals))))
-						       (if (> (string-length s) 2)
-							   (string-append " " (substring s 1 (string-length s)))
-							   ")"))
-						     (string-append " . "
-								    (substring text (node-start formals)
-									       (node-end formals))
-								    ")")))))))
-			(else #f)))))))
-
-(define (one-line string)
-  (let loop ((words (burst-string string char-whitespace? #t)))
-    (decorated-string-append "" " " "" words)))
 
 (define (first-lines text start end count)
   (let loop ((i start) (count count))
@@ -1337,7 +1294,8 @@
 	      (if label
 		  (let* ((parameters (label-parameters label))
 			 (operands (cdr (node-items call)))
-			 (index (count (lambda (operand) (< (node-end operand) offset)) operands)))
+			 (index (count (lambda (operand) (< (node-end operand) offset))
+				       operands)))
 		    `(("signatures"
 		       . #((("label" . ,label)
 			    ("parameters"
@@ -1355,10 +1313,13 @@
 (define (enclosing-call check offset)
   (let loop ((nodes (parsed-forms (check-parsed check))) (found #f))
     (let ((node (find (lambda (node)
-			(and (memq (node-kind node) '(list vector quote quasiquote unquote unquote-splicing))
+			(and (memq (node-kind node)
+				   '(list vector quote quasiquote
+					  unquote unquote-splicing))
 			     (< (node-start node) offset)
 			     (or (< offset (node-end node))
-				 (and (not (node-closed? node)) (= offset (node-end node))))))
+				 (and (not (node-closed? node))
+				      (= offset (node-end node))))))
 		      nodes)))
       (if node
 	  (loop (node-items node)
@@ -1390,21 +1351,22 @@
       '()
       (let ((n (string-length label)))
 	(let loop ((i (let skip ((i 1))	;past the name
-			(if (and (< i n) (name-char? (string-ref label i)))
+			(if (and (< i n) (symbol-char? (string-ref label i)))
 			    (skip (+ i 1))
 			    i)))
 		   (mode 'required)
 		   (found '()))
 	  (cond ((>= i n) (reverse! found))
-		((not (name-char? (string-ref label i))) (loop (+ i 1) mode found))
+		((not (symbol-char? (string-ref label i))) (loop (+ i 1) mode found))
 		(else
 		 (let* ((end (let skip ((j i))
-			       (if (and (< j n) (name-char? (string-ref label j)))
+			       (if (and (< j n) (symbol-char? (string-ref label j)))
 				   (skip (+ j 1))
 				   j)))
 			(word (substring label i end)))
 		   (cond ((string=? word "#!optional") (loop end 'optional found))
-			 ((or (string=? word "#!rest") (string=? word ".")) (loop end 'rest found))
+			 ((or (string=? word "#!rest") (string=? word "."))
+			  (loop end 'rest found))
 			 (else (loop end (if (eq? mode 'rest) 'after mode)
 				     (cons (cons* mode i end) found)))))))))))
 
@@ -1428,9 +1390,9 @@
 		    ((eq? meaning 'global)
 		     (let ((name (node-datum node)))
 		       (or (any (lambda (entry)
-				  (let* ((other (cdr entry))
-					 (check (document-check other))
-					 (binding (hash-table-ref/default (check-top check) name #f)))
+				  (let* ((check (document-check (cdr entry)))
+					 (binding (hash-table-ref/default
+						   (check-top check) name #f)))
 				    (and binding (binding-node binding)
 					 (binding-locations check binding (car entry)))))
 				documents)
@@ -1442,8 +1404,10 @@
 
 (define (binding-locations check binding uri)
   (cond ((binding-node binding)
-	 (vector `(("uri" . ,uri) ("range" . ,(node-range check (binding-node binding))))))
-	((binding-location binding) => (lambda (location) (vector (file-location location))))
+	 (vector `(("uri" . ,uri)
+		   ("range" . ,(node-range check (binding-node binding))))))
+	((binding-location binding)
+	 => (lambda (location) (vector (file-location location))))
 	(else #())))
 
 ;;; LOCATION is (file line column), the column in characters.
@@ -1456,11 +1420,14 @@
 	 (character
 	  (if (or (= (caddr location) 0) (string=? position-encoding "utf-32"))
 	      (caddr location)
-	      (let ((text (if document (document-text (cdr document)) (ide-source-text path))))
+	      (let ((text (if document
+			      (document-text (cdr document))
+			      (ide-source-text path))))
 		(if text
 		    (let ((start (line-start-index text (cadr location))))
 		      (units-between text start
-				     (min (+ start (caddr location)) (string-length text))))
+				     (min (+ start (caddr location))
+					  (string-length text))))
 		    (caddr location)))))
 	 (position `(("line" . ,(cadr location)) ("character" . ,character))))
     `(("uri" . ,(if document (car document) (path->uri path)))
@@ -1476,11 +1443,14 @@
 	(and node
 	     (let ((meaning (check-meaning check node)))
 	       (cond ((and (binding? meaning)
-			   (not (eq? meaning (hash-table-ref/default (check-top check)
-								     (binding-name meaning) #f))))
+			   (not (eq? meaning
+				     (hash-table-ref/default (check-top check)
+							     (binding-name meaning) #f))))
 		      (list (cons* (document-uri document) check
-				   (sort (delete-duplicates (binding-references meaning) eq?)
-					 (lambda (a b) (< (node-start a) (node-start b)))))))
+				   (sort (delete-duplicates (binding-references meaning)
+							    eq?)
+					 (lambda (a b)
+					   (< (node-start a) (node-start b)))))))
 		     (meaning
 		      (filter-map
 		       (lambda (entry)
@@ -1496,7 +1466,8 @@
 	(list->vector
 	 (append-map (lambda (entry)
 		       (map (lambda (node)
-			      `(("uri" . ,(car entry)) ("range" . ,(node-range (cadr entry) node))))
+			      `(("uri" . ,(car entry))
+				("range" . ,(node-range (cadr entry) node))))
 			    (cddr entry)))
 		     found))
 	#())))
@@ -1506,33 +1477,37 @@
 	(found (occurrences params)))
     (let ((entry (and (pair? found) (assoc uri found))))
       (if entry
-	  (list->vector (map (lambda (node) `(("range" . ,(node-range (cadr entry) node))))
+	  (list->vector (map (lambda (node)
+			       `(("range" . ,(node-range (cadr entry) node))))
 			     (cddr entry)))
 	  #()))))
 
 ;;; Only names that an open document defines can be renamed.
-(define (renamable? params)
-  (at-position params
-    (lambda (document check offset)
-      document
-      (let ((node (check-symbol-at check offset)))
-	(and node
-	     (let ((meaning (check-meaning check node)))
-	       (or (and (binding? meaning) (binding-node meaning))
-		   (and (or (eq? meaning 'global)
-			    (and (binding? meaning) (binding-location meaning)))
-			(any (lambda (entry)
-			       (let ((binding (hash-table-ref/default
-					       (check-top (document-check (cdr entry)))
-					       (node-datum node) #f)))
-				 (and binding (binding-node binding))))
-			     documents))))
-	     node)))))
+(define (renamable? params)		;the name's node, or #f
+  (let ((node (at-position params renamable-node)))
+    (and (not (eq? node 'null)) node)))
+
+(define (renamable-node document check offset)
+  document
+  (let ((node (check-symbol-at check offset)))
+    (and node
+	 (let ((meaning (check-meaning check node)))
+	   (or (and (binding? meaning) (binding-node meaning))
+	       (and (or (eq? meaning 'global)
+			(and (binding? meaning) (binding-location meaning)))
+		    (any (lambda (entry)
+			   (let ((binding (hash-table-ref/default
+					   (check-top (document-check (cdr entry)))
+					   (node-datum node) #f)))
+			     (and binding (binding-node binding))))
+			 documents))))
+	 node)))
 
 (define (prepare-rename params)
   (let ((node (renamable? params)))
-    (if (and node (not (eq? node 'null)))
-	(let ((check (document-check (find-document (json-ref params "textDocument" "uri")))))
+    (if node
+	(let ((check (document-check
+		      (find-document (json-ref params "textDocument" "uri")))))
 	  `(("range" . ,(node-range check node))
 	    ("placeholder" . ,(symbol->string (node-datum node)))))
 	'null)))
@@ -1541,10 +1516,10 @@
   (let ((name (json-ref params "newName")))
     (cond ((not (and (string? name)
 		     (> (string-length name) 0)
-		     (every name-char? (string->list name))
+		     (every symbol-char? (string->list name))
 		     (not (string->number name))))
 	   (error "Not a name:" name))
-	  ((let ((node (renamable? params))) (or (not node) (eq? node 'null)))
+	  ((not (renamable? params))
 	   (error "Only names defined in the open files can be renamed"))
 	  (else
 	   `(("changes"
@@ -1627,7 +1602,9 @@
 			     (state (scan next (string-length next))))
 			;; Back at the top level: the next form starts anew.
 			(if (and (eq? (car state) 'code) (null? (cdr state))) "" next))
-		      (if (and (>= number first) (not keep?) (not (string=? new-line line)))
+		      (if (and (>= number first)
+			       (not keep?)
+			       (not (string=? new-line line)))
 			  (cons (indent-edit number line (if blank? end old)
 					     (make-string indent #\space))
 				edits)
@@ -1673,11 +1650,7 @@
     ("exit" . ,exit-notification)
     ("textDocument/didOpen" . ,did-open)
     ("textDocument/didChange" . ,did-change)
-    ("textDocument/didClose" . ,did-close)
-    ("$/publish" . ,publish)
-    ("$/warm-up" . ,(lambda (params) params (ide-definitions 'car environment)))))
-
-(define program-name (access program-name (->environment '(runtime command-line))))
+    ("textDocument/didClose" . ,did-close)))
 
 ;;;; File URIs
 
@@ -1695,7 +1668,9 @@
 	     (utf8->string (apply bytevector (reverse! out))))
 	    ((and (= (bytevector-u8-ref bytes i) 37)
 		  (< (+ i 2) (bytevector-length bytes))
-		  (string->number (utf8->string (bytevector-copy bytes (+ i 1) (+ i 3))) 16))
+		  (string->number
+		   (utf8->string (bytevector-copy bytes (+ i 1) (+ i 3)))
+		   16))
 	     => (lambda (byte) (loop (+ i 3) (cons byte out))))
 	    (else (loop (+ i 1) (cons (bytevector-u8-ref bytes i) out)))))))
 
@@ -1711,8 +1686,9 @@
 		(write-char (integer->char byte) port)
 		(begin
 		  (write-char #\% port)
-		  (write-string (string-pad-left (string-upcase (number->string byte 16)) 2 #\0)
-				port)))))))))
+		  (write-string
+		   (string-pad-left (string-upcase (number->string byte 16)) 2 #\0)
+		   port)))))))))
 
 ;;;; What differs on macOS: paths
 
