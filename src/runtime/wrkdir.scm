@@ -43,11 +43,23 @@ USA.
 
 (define (working-directory-pathname)
   (or (*working-directory-pathname*)
-      (pathname-simplify
-       (pathname-as-directory
-	(parse-namestring
-	 ((ucode-primitive working-directory-pathname))
-	 local-host)))))
+      (let ((string ((ucode-primitive working-directory-pathname)))
+	    (cached process-directory))
+	(if (and cached
+		 (eq? local-host (cadr cached))
+		 (string=? string (car cached)))
+	    (caddr cached)
+	    (let ((pathname
+		   (pathname-simplify
+		    (pathname-as-directory
+		     (parse-namestring string local-host)))))
+	      (set! process-directory (list string local-host pathname))
+	      pathname)))))
+
+;;; The process's working directory as the primitive gave it, the host
+;;; and its pathname.  Every pathname merged with the defaults asks for
+;;; it, and parsing it each time was a sixth of a file-exists?.
+(define process-directory #f)
 
 (define (set-working-directory-pathname! name)
   (let ((pathname (new-pathname name)))
