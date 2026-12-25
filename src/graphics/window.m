@@ -406,12 +406,17 @@ static void
 place_window (NSWindow * window, long x, long y)
 {
   static NSPoint cascade = { 0, 0 };
+  NSRect screen = [[NSScreen mainScreen] visibleFrame];
   if ((x == DEFAULT_POSITION) || (y == DEFAULT_POSITION))
     {
+      /* From the screen's top left, each window below and to the right
+	 of the last.  (From the zero point AppKit leaves the first where
+	 it is: at the bottom left, under the Dock.)  */
+      if (NSEqualPoints (cascade, NSZeroPoint))
+	cascade = (NSMakePoint ((NSMinX (screen)), (NSMaxY (screen))));
       cascade = [window cascadeTopLeftFromPoint: cascade];
       return;
     }
-  NSRect screen = [[NSScreen mainScreen] visibleFrame];
   NSRect frame = [window frame];
   CGFloat left = ((x >= 0) ? (screen.origin.x + x)
 		  : (NSMaxX (screen) + x - frame.size.width));
