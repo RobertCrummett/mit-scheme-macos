@@ -1904,23 +1904,23 @@
 ;;;; Completion candidates
 
 ;; The names in directory DIR (as typed: relative to the working
-;; directory) that start with PREFIX; a directory's name ends in "/".
+;; directory) that start with PREFIX, ignoring case, as macOS's file
+;; systems do unless made otherwise; a directory's name ends in "/".
 (define (file-name-completions dir prefix)
-  (let ((match? string-prefix?))
-    (or (quietly
-	 (lambda ()
-	   (sort (filter-map
-		  (lambda (pathname)
-		    (let ((name (file-namestring pathname)))
-		      (and (match? prefix name)
-			   (not (member name '("." "..")))
-			   (if (file-directory? pathname)
-			       (string-append name "/")
-			       name))))
-		  (directory-read (merge-pathnames dir (working-directory-pathname))
-				  #f))
-		 string<?)))
-	'())))
+  (or (quietly
+       (lambda ()
+	 (sort (filter-map
+		(lambda (pathname)
+		  (let ((name (file-namestring pathname)))
+		    (and (string-prefix-ci? prefix name)
+			 (not (member name '("." "..")))
+			 (if (file-directory? pathname)
+			     (string-append name "/")
+			     name))))
+		(directory-read (merge-pathnames dir (working-directory-pathname))
+				#f))
+	       string<?)))
+      '()))
 
 ;; The text of a string literal's contents, and back.
 (define (string-unescape text)

@@ -985,6 +985,12 @@ for call, hint in [("(string-pad-left", rb"\(string-pad-left string n #!optional
     prompt()
     send(call); idle(0.2); send("\x1b[Z"); expect(hint)
     send("\x07"); expect(rb"Quit!")
+# In a string, a file name, ignoring case, as macOS's file systems do:
+# completed to the name as it is.
+open("Orbit-Data.txt", "w").close()
+prompt()
+send('(file-exists? "orbit-d'); idle(0.2); send("\t"); expect(rb'"Orbit-Data\.txt')
+send('")\r'); expect(rb";Value: #t")
 finish()
 # In mechanics Tab completes scmutils' names, and Shift-Tab shows a
 # generic operator's parameters from its arity, as MIT Scheme names a
