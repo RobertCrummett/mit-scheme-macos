@@ -252,6 +252,25 @@ puts no caps on dashes). Hidden windows have 1 pixel a point, or
 `MITSCHEME_GRAPHICS_SCALE`'s number: `tests/macos.scm` checks the
 pixels at 1x and, from a second Scheme, at 2x.
 
+**Drawing modes.** A mode is one of X11's 16 functions, as in MIT's
+manual: each 8-bit channel of a pixel gets a colour made bitwise from
+the pen's and its own (`combine` in `window.m`), mixed with the pixel by
+the shape's coverage a, from 0 to 255, as (d × 255 + (r − d) × a + 127)
+/ 255 in sRGB values (`put`). The Windows port has the same table and
+mix, so the two give the same pixels where their anti-aliasing agrees.
+It nearly does: a line a pixel wide at 45 degrees covers 0.925 of a
+pixel its middle crosses for Core Graphics (#131313, black on white),
+where Windows finds the area exactly, 0.914 (#161616). Core Graphics has
+no bitwise blends, so in modes other than 0, 3 and 15 the shape is drawn
+into an 8-bit alpha mask over its pixels within the picture and the clip
+(`drawMasked:`), which is then read 8 pixels at a time and each covered
+pixel combined in C. Modes 0, 3 and 15 are Core Graphics' own drawing,
+as fast as before. Text goes through the mask in every mode, so it is in
+plain grays, in the mode and within the clip. From Scheme, points and
+short lines take as long in mode 6 as in 3, as Scheme's side takes most
+of the time; 10,000 lines across a 400-point picture at 2x, buffered,
+take 0.43 s, against 0.27 s in mode 3.
+
 ## The REPL
 
 `src/repl/line-edit.scm` is the line editor, loaded into the bands by
