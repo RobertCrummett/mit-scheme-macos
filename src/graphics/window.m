@@ -3,13 +3,14 @@
    Scheme starts and talks to through a pipe.  So the windows keep their
    pictures and stay responsive while Scheme is busy.
 
-   Each window's picture is a bitmap, at the screen's resolution, that
-   commands draw into in device coordinates (points, y down); the window
-   shows it scaled to its size.  Windows open without taking the
-   keyboard from the terminal, and closing one only hides it (the next
-   clear shows it again).  Mouse presses are queued until Scheme asks
-   for one, which it does every few milliseconds while it waits.  A menu
-   in a window's title bar copies or saves the picture.
+   Each window's picture is a bitmap, at the resolution of the sharpest
+   screen (2 pixels a point if one is Retina), that commands draw into
+   in device coordinates (points, y down); the window shows it scaled to
+   its size.  Windows open without taking the keyboard from the
+   terminal, and closing one only hides it (the next clear shows it
+   again).  Mouse presses are queued until Scheme asks for one, which it
+   does every few milliseconds while it waits.  A menu in a window's
+   title bar copies or saves the picture.
 
    Commands come on the standard input, one per line: a name, a window
    number, and arguments; a text argument is the rest of the line.
@@ -39,8 +40,9 @@
    * sync 0 S           "S ok", once every command before it is done
 
    With MITSCHEME_GRAPHICS_HIDDEN set, windows are never shown (and the
-   window server is not used), for tests.  The program ends when its
-   standard input does.  */
+   window server is not used), for tests; pictures then have 1 pixel a
+   point, or MITSCHEME_GRAPHICS_SCALE's number (up to 4).  The program
+   ends when its standard input does.  */
 
 #import <Cocoa/Cocoa.h>
 #import <ImageIO/ImageIO.h>
@@ -55,7 +57,6 @@
 #define DEFAULT_POSITION -1000000
 
 static bool hidden_mode;
-static CGFloat backing_scale = 1;
 static NSMutableDictionary<NSNumber *, id> * pictures;
 
 static void
@@ -88,6 +89,7 @@ rgb_color (long rgb)
 @public
   CGContextRef bitmap;
   int width, height;		/* in points */
+  CGFloat scale;		/* the bitmap's pixels a point */
   long foreground, background;
   int line_style, drawing_mode;
   CGFloat line_width;
@@ -107,14 +109,34 @@ rgb_color (long rgb)
 }
 @end
 
+/* The pixels a point of a new picture: as many as the sharpest screen
+   has, so that the picture is sharp on whichever its window is shown
+   (on one with fewer, its pixels are averaged).  Without the window
+   server, 1, or MITSCHEME_GRAPHICS_SCALE's number.  */
+static CGFloat
+new_picture_scale (void)
+{
+  CGFloat scale = 1;
+  if (hidden_mode)
+    {
+      const char * given = (getenv ("MITSCHEME_GRAPHICS_SCALE"));
+      if (given != NULL)
+	scale = (strtod (given, NULL));
+    }
+  else
+    for (NSScreen * screen in [NSScreen screens])
+      scale = (MAX (scale, [screen backingScaleFactor]));
+  return (((scale >= 1) && (scale <= 4)) ? scale : 1);
+}
+
 static CGContextRef
-make_bitmap (int width, int height)
+make_bitmap (int width, int height, CGFloat scale)
 {
   CGColorSpaceRef space = (CGColorSpaceCreateWithName (kCGColorSpaceSRGB));
   CGContextRef c
     = (CGBitmapContextCreate (NULL,
-			      ((size_t) (width * backing_scale)),
-			      ((size_t) (height * backing_scale)),
+			      ((size_t) (width * scale)),
+			      ((size_t) (height * scale)),
 			      8, 0, space,
 			      (kCGImageAlphaPremultipliedFirst
 			       | kCGBitmapByteOrder32Host)));
@@ -122,8 +144,8 @@ make_bitmap (int width, int height)
   if (c == NULL)
     return (NULL);
   /* Points, y down.  */
-  CGContextTranslateCTM (c, 0, (height * backing_scale));
-  CGContextScaleCTM (c, backing_scale, (- backing_scale));
+  CGContextTranslateCTM (c, 0, (height * scale));
+  CGContextScaleCTM (c, scale, (- scale));
   CGContextSetTextMatrix (c, (CGAffineTransformMakeScale (1, -1)));
   CGContextSaveGState (c);
   return (c);
@@ -149,6 +171,46 @@ make_bitmap (int width, int height)
   CGContextSaveGState (bitmap);
   if (clipped)
     CGContextClipToRect (bitmap, clip);
+}
+
+/* A new bitmap, NEW_WIDTH by NEW_HEIGHT points at NEW_SCALE pixels a
+   point, with what fits of the old picture at its top left.  */
+- (void) remakeBitmap: (int) new_width height: (int) new_height
+		scale: (CGFloat) new_scale
+{
+  CGImageRef old = [self image];
+  int old_width = width;
+  int old_height = height;
+  CGContextRelease (bitmap);
+  bitmap = (make_bitmap (new_width, new_height, new_scale));
+  width = new_width;
+  height = new_height;
+  scale = new_scale;
+  [self fillBackground];
+  CGContextSaveGState (bitmap);
+  CGContextTranslateCTM (bitmap, 0, old_height);
+  CGContextScaleCTM (bitmap, 1, -1);
+  /* At another scale, each old pixel becomes a square of new ones: a
+     line along an axis stays as sharp.  */
+  CGContextSetInterpolationQuality (bitmap, kCGInterpolationNone);
+  CGContextDrawImage (bitmap, (CGRectMake (0, 0, old_width, old_height)), old);
+  CGContextRestoreGState (bitmap);
+  CGImageRelease (old);
+  [self applyClip];
+}
+
+/* The window is on a screen with more pixels a point than its picture
+   (one attached after it opened): what is drawn from now on has them
+   too.  */
+- (void) windowDidChangeBackingProperties: (NSNotification *) notification
+{
+  (void) notification;
+  CGFloat screen_scale = [window backingScaleFactor];
+  if (screen_scale > scale)
+    {
+      [self remakeBitmap: width height: height scale: screen_scale];
+      [self refresh];
+    }
 }
 
 /* The colour and blend mode for drawing with the current pen.  */
@@ -264,8 +326,8 @@ make_bitmap (int width, int height)
   CGImageRef image = [self image];
   /* Its size in points, so that it shows as large as the window.  */
   NSDictionary * properties
-    = @{ ((__bridge NSString *) kCGImagePropertyDPIWidth): @(72 * backing_scale),
-	 ((__bridge NSString *) kCGImagePropertyDPIHeight): @(72 * backing_scale) };
+    = @{ ((__bridge NSString *) kCGImagePropertyDPIWidth): @(72 * scale),
+	 ((__bridge NSString *) kCGImagePropertyDPIHeight): @(72 * scale) };
   CGImageDestinationAddImage (out, image, ((__bridge CFDictionaryRef) properties));
   CGImageRelease (image);
   bool ok = (CGImageDestinationFinalize (out));
@@ -356,7 +418,8 @@ open_picture (long n, int width, int height, long x, long y, const char * title)
   GraphicsWindow * p = [[GraphicsWindow alloc] init];
   (p -> width) = width;
   (p -> height) = height;
-  (p -> bitmap) = (make_bitmap (width, height));
+  (p -> scale) = (new_picture_scale ());
+  (p -> bitmap) = (make_bitmap (width, height, (p -> scale)));
   (p -> foreground) = 0x000000;
   (p -> background) = 0xFFFFFF;
   (p -> line_style) = 0;
@@ -418,22 +481,7 @@ open_picture (long n, int width, int height, long x, long y, const char * title)
 static void
 resize_picture (GraphicsWindow * p, int width, int height)
 {
-  CGImageRef old = [p image];
-  int old_width = (p -> width);
-  int old_height = (p -> height);
-  CGContextRelease (p -> bitmap);
-  (p -> bitmap) = (make_bitmap (width, height));
-  (p -> width) = width;
-  (p -> height) = height;
-  [p fillBackground];
-  /* What fits of the old picture, at the top left.  */
-  CGContextSaveGState (p -> bitmap);
-  CGContextTranslateCTM ((p -> bitmap), 0, old_height);
-  CGContextScaleCTM ((p -> bitmap), 1, -1);
-  CGContextDrawImage ((p -> bitmap), (CGRectMake (0, 0, old_width, old_height)), old);
-  CGContextRestoreGState (p -> bitmap);
-  CGImageRelease (old);
-  [p applyClip];
+  [p remakeBitmap: width height: height scale: (p -> scale)];
   if ((p -> window) != nil)
     [(p -> window) setContentSize: (NSMakeSize (width, height))];
 }
@@ -770,9 +818,6 @@ graphics_server_main (void)
 	}
       [NSApplication sharedApplication];
       [NSApp setActivationPolicy: NSApplicationActivationPolicyAccessory];
-      backing_scale = [[NSScreen mainScreen] backingScaleFactor];
-      if (backing_scale < 1)
-	backing_scale = 1;
       pthread_create ((&reader), NULL, read_commands, NULL);
       [NSApp run];
     }

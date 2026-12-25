@@ -299,49 +299,79 @@
        (n 0 (+ (* 256 n) (bytevector-u8-ref bytes (+ start i)))))
       ((< i 0) n)))
 
-;;; The picture DRAW makes in a WIDTH by HEIGHT window whose coordinates
-;;; are its points (y down), saved in a BMP file (32 bits a pixel, the
-;;; top row first, as ImageIO writes it) and read back: (width height
-;;; dots-per-inch shade), where (shade x y) is the grey of the pixel at
-;;; X, Y, from 0 (black) to 255.
-(define (drawn-picture width height draw)
-  (let ((device (make-graphics-device 'macos width height)))
-    (graphics-set-coordinate-limits device 0 (- height 1) (- width 1) 0)
-    (draw device)
-    (graphics-operation device 'save-image "check-picture.bmp")
-    (graphics-close device)
-    (let* ((bytes (call-with-port (open-binary-input-file "check-picture.bmp")
-		    (lambda (port)
-		      (read-bytevector (file-length "check-picture.bmp") port))))
-	   (start (little-endian bytes 10 4))
-	   (width (little-endian bytes 18 4)))
-      (list width
-	    (- (expt 2 32) (little-endian bytes 22 4))
-	    (round (* (little-endian bytes 38 4) 254/10000))
-	    (lambda (x y)
-	      (let ((i (+ start (* 4 (+ x (* y width))))))
-		(quotient (+ (bytevector-u8-ref bytes i)
-			     (bytevector-u8-ref bytes (+ i 1))
-			     (bytevector-u8-ref bytes (+ i 2)))
-			  3)))))))
+;;; A picture saved in the BMP file FILE (32 bits a pixel, the top row
+;;; first, as ImageIO writes it): (width height dots-per-inch shade),
+;;; where (shade x y) is the grey of the pixel at X, Y, from 0 (black)
+;;; to 255.
+(define (read-picture file)
+  (let* ((bytes (call-with-port (open-binary-input-file file)
+		  (lambda (port) (read-bytevector (file-length file) port))))
+	 (start (little-endian bytes 10 4))
+	 (width (little-endian bytes 18 4)))
+    (list width
+	  (- (expt 2 32) (little-endian bytes 22 4))
+	  (round (* (little-endian bytes 38 4) 254/10000))
+	  (lambda (x y)
+	    (let ((i (+ start (* 4 (+ x (* y width))))))
+	      (quotient (+ (bytevector-u8-ref bytes i)
+			   (bytevector-u8-ref bytes (+ i 1))
+			   (bytevector-u8-ref bytes (+ i 2)))
+			3))))))
 
 (define (shades-are? picture shade pixels)
   (every (lambda (pixel) (= shade ((cadddr picture) (car pixel) (cadr pixel))))
 	 pixels))
 
-;;; Lines cover whole pixels, both end points' too, and so do dashes.
-(define lines
-  (drawn-picture 40 20
-    (lambda (device)
-      (graphics-draw-line device 2 3 10 3)
-      (graphics-bind-line-style device 2
-	(lambda () (graphics-draw-line device 2 8 14 8))))))
+;;; Lines cover whole pixels, both end points' too, and so do dashes:
+;;; a line and a dotted one, in a window whose coordinates are its
+;;; points (y down), saved as FILE.
+(define save-lines
+  '(lambda (file)
+     (let ((device (make-graphics-device 'macos 40 20)))
+       (graphics-set-coordinate-limits device 0 19 39 0)
+       (graphics-draw-line device 2 3 10 3)
+       (graphics-bind-line-style device 2
+	 (lambda () (graphics-draw-line device 2 8 14 8)))
+       (graphics-operation device 'save-image file)
+       (graphics-close device))))
+((eval save-lines system-global-environment) "check-lines.bmp")
+(define lines (read-picture "check-lines.bmp"))
 (check 'line-ends
        (and (shades-are? lines 0 '((2 3) (6 3) (10 3)))
 	    (shades-are? lines 255 '((1 3) (11 3) (2 2) (2 4)))))
 (check 'dotted-line
        (and (shades-are? lines 0 '((2 8) (5 8) (8 8) (14 8)))
 	    (shades-are? lines 255 '((3 8) (4 8) (15 8)))))
+;;; The same at 2 pixels a point, as on a Retina screen: drawn by a
+;;; second Scheme with MITSCHEME_GRAPHICS_SCALE=2 (which only a hidden
+;;; window takes), each point 2 by 2 pixels, and saved at 144 dots an
+;;; inch, to show as large as the window.
+(call-with-output-file "check-2x.scm"
+  (lambda (port)
+    (write `(begin (,save-lines "check-lines-2x.bmp") (exit 0)) port)))
+(define lines-2x
+  (and (= 0 (run-synchronous-subprocess
+	     ((make-primitive-procedure 'executable-pathname 0))
+	     '("--no-init-file" "--quiet" "--load" "check-2x.scm")
+	     'output #f
+	     'environment
+	     (list->vector
+	      (cons "MITSCHEME_GRAPHICS_SCALE=2"
+		    (map (lambda (binding)
+			   (string-append (car binding) "=" (cdr binding)))
+			 (get-environment-variables))))))
+       (file-exists? "check-lines-2x.bmp")
+       (read-picture "check-lines-2x.bmp")))
+(check 'saved-resolution
+       (and (equal? (list-head lines 3) '(40 20 72))
+	    lines-2x
+	    (equal? (list-head lines-2x 3) '(80 40 144))))
+(check 'scale-2
+       (and lines-2x
+	    (shades-are? lines-2x 0 '((4 6) (5 7) (21 6) (21 7)
+				      (4 16) (5 17) (10 16) (11 17)))
+	    (shades-are? lines-2x 255 '((3 6) (22 6) (4 5) (4 8)
+					(6 16) (9 16) (12 16)))))
 (graphics-close window)
 (check 'closed-window
        (string? (error-report (lambda () (graphics-draw-line window 0 0 1 1)))))

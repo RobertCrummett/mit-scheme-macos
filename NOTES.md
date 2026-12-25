@@ -221,13 +221,28 @@ AppKit wants the main thread, so plots are drawn by a second process of
 the same program; `src/graphics/device.scm` (the `macos` graphics
 device, modelled on Win32's) sends it one command a line through a
 pipe, as the first comment of `window.m` describes. Each window draws
-into a bitmap at the screen's scale, in sRGB (so colours are saved as
-given: a test checks it); it is a panel that does not take
-the keyboard; closing it hides it. With `MITSCHEME_GRAPHICS_HIDDEN` set
-no window is shown but drawing and saving work, and the `press`
-operation fakes the mouse: the tests use both. scmutils picks how to
-make a window by the graphics type's name (`display/open.scm`, which
-this port changes to know `macos`).
+into a bitmap, in sRGB (so colours are saved as given: a test checks
+it); it is a panel that does not take the keyboard; closing it hides
+it. With `MITSCHEME_GRAPHICS_HIDDEN` set no window is shown but drawing
+and saving work, and the `press` operation fakes the mouse: the tests
+use both. scmutils picks how to make a window by the graphics type's
+name (`display/open.scm`, which this port changes to know `macos`).
+
+**Retina.** A bitmap has as many pixels a point as the sharpest screen
+(2 if one is Retina), so a picture is sharp on any screen its window is
+moved to; on a screen with fewer, the window averages its pixels in
+twos (medium interpolation: high smears a line over two pixels), which
+looks as if drawn at 1x. If the window reaches a screen with more (one
+attached after it opened), the bitmap is made again at that scale
+(`windowDidChangeBackingProperties:`), each old pixel a square of new
+ones. Coordinates stay in points, so Scheme's side and the mouse do not
+depend on the scale. Saved pictures have the bitmap's pixels, at 72 dpi
+times its scale (a 400-point window at 2x: 800 pixels at 144 dpi), so
+they show as large as the window. A line covers whole pixels with both
+end points, at any scale (each end goes on half a width; Core Graphics
+puts no caps on dashes). Hidden windows have 1 pixel a point, or
+`MITSCHEME_GRAPHICS_SCALE`'s number: `tests/macos.scm` checks the
+pixels at 1x and, from a second Scheme, at 2x.
 
 ## The REPL
 
