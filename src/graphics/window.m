@@ -345,6 +345,14 @@ make_bitmap (int width, int height, CGFloat scale)
   return (YES);
 }
 
+/* The picture covers the view.  So a press is the picture's at once:
+   on a view that is not opaque, AppKit can hold it until the mouse is
+   released or moved, to see whether it drags the window.  */
+- (BOOL) isOpaque
+{
+  return (YES);
+}
+
 - (void) drawRect: (NSRect) dirty
 {
   (void) dirty;
