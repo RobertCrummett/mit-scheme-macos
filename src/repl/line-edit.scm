@@ -187,7 +187,7 @@
       "  (pa procedure)        its parameters"
       "  (pp procedure)        its definition; (pp object) shows any object"
       (and scmutils?
-	   "  (source 'name)        where scmutils defines name, and how")
+	   "  (source 'name)        where name is defined, and how")
       "  (pwd), (cd \"dir\")     the working folder; (load \"file.scm\") runs a file"
       "  (exit)                leave, as Ctrl-D does"
       (and editor-port-type

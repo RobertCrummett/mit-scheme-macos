@@ -47,6 +47,10 @@
     (let ((directory (directory-pathname (current-load-pathname))))
       (load (merge-pathnames "ide-system" directory) env)
       (load (merge-pathnames "ide" directory) env)))
+  ;; For src/bands/mechanics.scm, which reads scmutils' sources with it.
+  (environment-define (->environment '(runtime emacs-interface))
+		      'ide-environment
+		      env)
   (for-each (lambda (name)
 	      (environment-define system-global-environment name
 				  (environment-lookup env name)))

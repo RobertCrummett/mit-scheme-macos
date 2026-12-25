@@ -62,7 +62,8 @@ which no real file can be, so `fasl.c` tries real files first.
   `MITSCHEME_BAND` choose another, from a file or from the program.
 - Debugging information (`pp` of compiled code, the debugger):
   `runtime/infutl.scm` asks the archive before the disk.
-- `(source 'name)`: `src/scmutils/settings.scm` reads the archive.
+- The sources that M-., the editors' servers and `(source 'name)` show:
+  `src/repl/ide-system.scm` reads the archive.
 - Load options: all of them are loaded into `all.com`, so `load-option`
   needs no files (and prints nothing). The R7RS libraries are
   registered in the band when it is saved.

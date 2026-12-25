@@ -8,16 +8,19 @@
 ;;; own, and defines these globally:
 ;;;
 ;;; (ide-definitions symbol env)   => ((file line column) ...)
+;;; (ide-definition-texts symbol env) => ((file line column text) ...)
 ;;; (ide-source-text file)         => string, or #f
 ;;; (ide-arglist symbol env)       => "(name a b #!optional c)", or #f
 ;;; (ide-documentation symbol env) => string, or #f
-;;; (ide-documentation-parts symbol env) => (arglist sentence location comment code), or #f
+;;; (ide-documentation-parts symbol env)
+;;;                                => (arglist sentence location comment code), or #f
 ;;; (ide-completions prefix env)   => sorted list of strings
 ;;; (ide-apropos string env)       => ((name . kind) ...)
 ;;; (ide-frame-location frame)     => (file line column), or #f
 ;;; (ide-note-file! file)          the definitions in FILE are found too
 ;;; (ide-references symbol env calls?) => ((file line column caller) ...)
 ;;; (ide-arity-text arity)         => "2 or 3 arguments", or #f
+;;; (ide-definer symbol)           => name, syntax, names or #f (how it defines)
 ;;;
 ;;; Lines and columns count from 0, columns in characters; a file is an
 ;;; absolute namestring of a file that exists, as ide-true-name writes it
@@ -115,16 +118,23 @@
 
 ;;;; The top-level definitions in a text
 
-;;; The forms whose second element is the name they define, or a list
-;;; whose first element (or its first, ...) is: (define ((f a) b) ...).
-(define simple-definers
-  '(define define-integrable define-syntax define-deferred define-constant
-    define-generic define-macro define-syntax-rule define-inline))
+;;; The forms that define names, and how: NAME, the form's second element
+;;; is the name it defines, or a list whose first element (or its first,
+;;; ...) is, as in (define ((f a) b) ...); SYNTAX, the same for a macro;
+;;; NAMES, it defines several, found from the whole form, read.
+;;; ide-check.scm finds definitions by this list too (ide-definer).
+(define definers
+  '((define . name) (define-integrable . name) (define-inline . name)
+    (define-deferred . name) (define-constant . name) (define-generic . name)
+    (define-syntax . syntax) (define-macro . syntax) (define-syntax-rule . syntax)
+    (define-record-type . names) (define-structure . names)
+    (define-values . names) (define-values-deferred . names)
+    (define-primitives . names) (define-guarantee . names)
+    (define-coordinates . names)))
 
-;;; Those that define several names, found from the whole form, read.
-(define form-definers
-  '(define-record-type define-structure define-values
-    define-values-deferred define-primitives define-guarantee))
+(define (ide-definer symbol)		;name, syntax, names or #f
+  (let ((entry (assq symbol definers)))
+    (and entry (cdr entry))))
 
 ;;; ((name start end) ...): the definitions in TEXT, in order; START and
 ;;; END are where the form begins and ends.
@@ -264,14 +274,14 @@
 			   (if (char=? (string-ref text (- end 1)) #\))
 			       (- end 1)
 			       end)))
-	      ((memq head simple-definers)
+	      ((memq (ide-definer head) '(name syntax))
 	       (let ((name (let descend ((i (skip-atmosphere (atom-end h end) end)))
 			     (cond ((>= i end) #f)
 				   ((char=? (string-ref text i) #\()
 				    (descend (skip-atmosphere (+ i 1) end)))
 				   (else (symbol-at i end))))))
 		 (if name (note! name start end))))
-	      ((memq head form-definers)
+	      ((eq? (ide-definer head) 'names)
 	       (for-each (lambda (name) (note! name start end))
 			 (form-names
 			  (safely (lambda ()
@@ -285,7 +295,7 @@
     (scan-forms 0 n)
     (reverse! found)))
 
-;;; The names that FORM, a form of form-definers, defines.
+;;; The names that FORM, of a definer of NAMES, defines.
 (define (form-names form)
   (define (symbols formals)		;(a b . c) -> (a b c)
     (let loop ((formals formals))
@@ -309,8 +319,18 @@
 	       '()))
 	  ((define-record-type) (record-type-names operands))
 	  ((define-structure) (structure-names operands))
+	  ((define-coordinates) (coordinate-names (car operands)))
 	  (else '())))
       '()))
+
+;;; scmutils' (define-coordinates (up x y) R2-rect) defines x, y, d/dx,
+;;; d/dy, dx and dy.
+(define (coordinate-names prototype)
+  (cond ((symbol? prototype)
+	 (list prototype (symbol 'd/d prototype) (symbol 'd prototype)))
+	((and (pair? prototype) (memq (car prototype) '(up down)))
+	 (append-map coordinate-names (cdr prototype)))
+	(else '())))
 
 (define (record-type-names operands)
   ;; type (constructor field ...) predicate (field accessor modifier) ...
@@ -615,16 +635,24 @@
 	(make-directories (directory-pathname file))
 	(make-directory file))))
 
-;;; The runtime-sources.fasl of src/bands/all-band.scm: ((file . text)
-;;; ...) for the .scm files in DIRECTORY, sorted by name.
+;;; The runtime-sources.fasl of src/bands/all-band.scm, and the
+;;; scmutils-sources.fasl of mechanics-band.scm: ((file . text) ...) for
+;;; the .scm files in DIRECTORY and its subfolders, each named from
+;;; DIRECTORY, sorted by name.
 (define (ide-source-files directory)
-  (let ((directory (pathname-as-directory (merge-pathnames directory))))
-    (sort (filter-map (lambda (pathname)
-			(and (equal? (pathname-type pathname) "scm")
-			     (file-regular? pathname)
-			     (cons (enough-namestring pathname directory)
-				   (file-text pathname))))
-		      (directory-read directory #f))
+  (let ((root (pathname-as-directory (merge-pathnames directory))))
+    (define (scheme-files directory)
+      (append-map (lambda (pathname)
+		    (cond ((member (file-namestring pathname) '("." "..")) '())
+			  ((equal? (pathname-type pathname) "scm")
+			   (if (file-regular? pathname) (list pathname) '()))
+			  ((file-directory? pathname)
+			   (scheme-files (pathname-as-directory pathname)))
+			  (else '())))
+		  (directory-read directory #f)))
+    (sort (map (lambda (pathname)
+		 (cons (enough-namestring pathname root) (file-text pathname)))
+	       (scheme-files root))
 	  (lambda (a b) (string<? (car a) (car b))))))
 
 ;;;; Definitions
@@ -688,16 +716,32 @@
 	    (env (->env env))
 	    (value (value-of name env))
 	    (locate (source-locator)))
-       (delete-duplicates		;the first at each (file line)
+       (delete-duplicates
 	(append (if (and locate (procedure? value))
 		    (let ((location (locate value)))
 		      (if location (list location) '()))
 		    '())
 		(filter-map definition-location (find-definitions name env)))
-	(lambda (a b)
-	  (and (equal? (car a) (car b))
-	       (= (cadr a) (cadr b)))))))
+	same-line?)))
    '()))
+
+;;; The definitions of ide-definitions that are in the sources, each with
+;;; its text, as written: ((file line column text) ...).
+(define (ide-definition-texts symbol #!optional env)
+  (safely
+   (lambda ()
+     (delete-duplicates
+      (filter-map (lambda (definition)
+		    (let ((location (definition-location definition)))
+		      (and location
+			   (append location (list (definition-text definition))))))
+		  (find-definitions (->symbol symbol) (->env env)))
+      same-line?))
+   '()))
+
+(define (same-line? a b)		;of (file line ...): the first is kept
+  (and (equal? (car a) (car b))
+       (= (cadr a) (cadr b))))
 
 ;;;; Arglists
 
@@ -1233,6 +1277,7 @@
   (add-event-receiver! event:after-restore reset!))
 
 (define ide-exports
-  '(ide-definitions ide-source-text ide-arglist ide-documentation
-    ide-documentation-parts ide-completions ide-apropos ide-arity-text
-    ide-frame-location ide-note-file! ide-references))
+  '(ide-definitions ide-definition-texts ide-source-text ide-arglist
+    ide-documentation ide-documentation-parts ide-completions ide-apropos
+    ide-arity-text ide-definer ide-frame-location ide-note-file!
+    ide-references))

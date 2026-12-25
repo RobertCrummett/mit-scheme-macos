@@ -115,12 +115,12 @@ procedure that stays plain is missing or misspelt). This follows your
 definitions, lets and macros as you type: in `(define (twice f) (f (f
 1)))` f is bold, since it is called.
 
-`(help)` shows how to look around: `(apropos "integr")` lists the
-names that contain "integr", `(pa procedure)` its parameters,
-`(pp procedure)` its definition, and in mechanics `(source 'name)`
-where scmutils defines it. A name that is not bound gets a "Did you
-mean" of the names a slip away, and an error in code loaded from a file
-the line it happened at (`;at lag.scm:3`).
+`(help)` shows how to look around: `(apropos "integr")` lists the names
+that contain "integr", `(pa procedure)` its parameters, `(pp procedure)`
+its definition, and in mechanics `(source 'name)` where it is defined,
+in scmutils, the runtime or a file loaded. A name that is not bound gets
+a "Did you mean" of the names a slip away, and an error in code loaded
+from a file the line it happened at (`;at lag.scm:3`).
 
 After an error the same prompt comes back, as in Python; for MIT
 Scheme's own `2 error>` levels and debugger, put `(error-levels #t)` in

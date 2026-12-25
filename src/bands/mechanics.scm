@@ -12,38 +12,19 @@
     (load "load")))
 (load "settings" user-generic-environment)
 
-;;; The line editor colours procedures: it learns from scmutils' sources
-;;; which of its procedures return procedures, and which operands they
-;;; call, and may expand scmutils' macros (src/repl/names.scm).
-(let ((editor
-       (access line-editor-environment (->environment '(runtime emacs-interface))))
-      (environments
-       (list user-generic-environment scmutils-base-environment)))
-  (define (scheme-files dir)
-    (sort (append-map
-	   (lambda (pathname)
-	     (cond ((member (file-namestring pathname) '("." "..")) '())
-		   ((equal? (pathname-type pathname) "scm")
-		    (list (->namestring pathname)))
-		   ((file-directory? pathname)
-		    (scheme-files (pathname-as-directory pathname)))
-		   (else '())))
-	   (directory-read dir #f))
-	  string<?))
-  (define (file-text pathname)
-    (let ((bytes (call-with-port (open-binary-input-file pathname)
-		   (lambda (port) (read-bytevector (file-length pathname) port)))))
-      (cond ((not (bytevector? bytes)) "")
-	    ;; Two files of scmutils' server are in Latin-1.
-	    ((call-with-current-continuation
-	      (lambda (k)
-		(bind-condition-handler (list condition-type:error)
-		    (lambda (condition) condition (k #f))
-		  (lambda () (utf8->string bytes))))))
-	    (else (iso8859-1->string bytes)))))
+;;; The line editor colours procedures: it learns from scmutils' sources,
+;;; as ide.scm reads them (ide-source-files: each .scm file here and in
+;;; the folders below), which of its procedures return procedures, and
+;;; which operands they call, and may expand scmutils' macros
+;;; (src/repl/names.scm).
+(let* ((emacs-interface (->environment '(runtime emacs-interface)))
+       (editor (access line-editor-environment emacs-interface))
+       (environments
+	(list user-generic-environment scmutils-base-environment)))
   (for-each (access trust-macros! editor) environments)
   ((access learn-sources! editor)
-   (map file-text (scheme-files (pwd)))
+   (map cdr ((access ide-source-files (access ide-environment emacs-interface))
+	     (pwd)))
    environments
    ;; (D f) calls f and can be called; ((partial i) f) likewise.
    '((D ((0 . 1)) ())
