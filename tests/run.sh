@@ -256,7 +256,7 @@ check unclosed-first 14 'unclosed-first.scm:2: Premature EOF: the form that star
   "$bin/mit-scheme" unclosed-first.scm
 check datum-comment 14 'datum-comment.scm:4: Unbound variable: no-such-name' \
   "$bin/mit-scheme" datum-comment.scm
-check did-you-mean 14 'slip.scm:2: Unbound variable: lagrange-equation; did you mean Lagrange-equations?' \
+check did-you-mean 14 'slip.scm:2: Unbound variable: lagrange-equation; did you mean Lagrange-equations or Lagrange-equations-1?' \
   "$bin/mechanics" slip.scm
 # A file's "-*- coding: ... -*-" line, even after "#!", is applied.
 printf '#!/usr/bin/env mit-scheme\n;;; -*- coding: iso-8859-1 -*-\n(write (map char->integer (string->list "\351t\351")))\n' > "$s/latin1.scm"

@@ -261,7 +261,8 @@ send("(f 12)\r"); expect(rb"#\| 144 \|#")
 send("(car 5)\r"); expect(rb"\x1b\[0;1;31m;The object 5, passed as the first", raw=True)
 expect(rb"1 \]=> ")
 # A name a slip away, in grey, and (help).
-send("(lagrange-equation 1)\r"); expect(GREY + rb";Did you mean Lagrange-equations\?", raw=True)
+send("(lagrange-equation 1)\r"); expect(GREY + rb";Did you mean Lagrange-equations or Lagrange-equations-1\?",
+                                     raw=True)
 send("(help)\r"); expect(rb"\(source 'name\)"); expect(rb"1 \]=> ")
 # The history: up four times is (f 12).
 send("\x1b[A\x1b[A\x1b[A\x1b[A\r"); expect(rb"#\| 144 \|#")

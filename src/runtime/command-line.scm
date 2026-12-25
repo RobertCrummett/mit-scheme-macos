@@ -545,7 +545,8 @@ USA.
 	(else (string-append (car names) ", " (names-phrase (cdr names))))))
 
 ;;; The CANDIDATES (strings) nearest to STRING, nearest first: a few
-;;; insertions, deletions, changes or swaps of two characters away.
+;;; insertions, deletions, changes or swaps of two characters away,
+;;; ignoring case.
 ;;; Every name of one or two letters is a slip from another: none for them.
 (define (close-names string candidates)
   (let* ((n (string-length string))
@@ -567,8 +568,8 @@ USA.
 			   (string<? (cdr a) (cdr b)))))))
      string=?)))
 
-;;; The optimal-string-alignment distance between A and B, or #f if it
-;;; is more than LIMIT.
+;;; The optimal-string-alignment distance between A and B, ignoring case,
+;;; or #f if it is more than LIMIT.
 (define (edit-distance a b limit)
   (let ((n (string-length a))
 	(m (string-length b)))
@@ -593,14 +594,14 @@ USA.
 			 (let* ((bj (string-ref b (fix:- j 1)))
 				(d (fix:min
 				    (fix:+ (vector-ref previous (fix:- j 1))
-					   (if (char=? ai bj) 0 1))
+					   (if (char-ci=? ai bj) 0 1))
 				    (fix:+ (fix:min (vector-ref previous j)
 						    (vector-ref row (fix:- j 1)))
 					   1)))
 				(d (if (and (fix:> i 1)
 					    (fix:> j 1)
-					    (char=? ai (string-ref b (fix:- j 2)))
-					    (char=? (string-ref a (fix:- i 2)) bj))
+					    (char-ci=? ai (string-ref b (fix:- j 2)))
+					    (char-ci=? (string-ref a (fix:- i 2)) bj))
 				       (fix:min d
 						(fix:+ (vector-ref before (fix:- j 2))
 						       1))

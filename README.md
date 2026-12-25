@@ -180,7 +180,7 @@ when the REPL starts.
 no banner and exits: with 0 at its end, with the status it gives to
 `(exit n)`, or with 14 after an error it does not handle, whose message
 goes to standard error with the file and line, as
-`orbit.scm:12: Unbound variable: lagrange-equation; did you mean Lagrange-equations?`:
+`orbit.scm:12: Unbound variable: lagrange-equation; did you mean Lagrange-equations or Lagrange-equations-1?`:
 the line where it happened, inside a procedure if a file defined it.
 `--debug` (before FILE) starts MIT's error REPL instead.
 `(command-line-arguments)` is the list of ARGs. A first line
