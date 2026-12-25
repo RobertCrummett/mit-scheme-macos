@@ -79,11 +79,20 @@ USA.
   (error "The graphics windows' program has stopped."))
 
 ;;; Send a command: its name, then ITEMS (numbers, or a last text) with
-;;; spaces between.
+;;; spaces between.  It waits in the port's buffer for a flush: the
+;;; device's flush operation, which MIT Scheme's graphics procedures do
+;;; after each drawing unless buffering is enabled (so a plot drawn with
+;;; graphics-enable-buffering goes in fewer, larger writes), or a
+;;; request.
 (define (send name . items)
   (with-thread-mutex-lock helper-lock
     (lambda ()
       (apply %send name items))))
+
+(define (flush-helper!)
+  (with-thread-mutex-lock helper-lock
+    (lambda ()
+      (if helper-port (flush-output helper-port)))))
 
 ;;; The line goes as UTF-8, at once, to a binary port: a textual port
 ;;; encodes and writes one character at a time, which slowed plots.
@@ -102,8 +111,7 @@ USA.
 				  strings))
 			 '("\n")
 			 items)))
-     port)
-    (flush-output port)))
+     port)))
 
 (define (read-answer port)
   (let loop ((bytes '()))
@@ -125,6 +133,7 @@ USA.
       (set! last-serial (+ last-serial 1))
       (let ((serial last-serial))
 	(apply %send name window serial items)
+	(flush-output helper-port)
 	(let loop ()
 	  (let ((line (read-answer helper-port)))
 	    (if (eof-object? line) (helper-failed))
@@ -291,6 +300,7 @@ USA.
     (start-helper!)
     (set! last-window (+ last-window 1))
     (send "open" last-window width height -1000000 -1000000 "Scheme Graphics")
+    (flush-helper!)
     (let ((window (%make-window last-window helper width height)))
       (set-window-foreground! window #x000000)
       (set-window-background! window #xFFFFFF)
@@ -312,15 +322,17 @@ USA.
 (define (macos-graphics/close device)
   (let ((window (graphics-device/descriptor device)))
     (if (window-open? window)
-	(send "close" (window-index window)))
+	(begin
+	  (send "close" (window-index window))
+	  (flush-helper!)))
     (set-window-index! window #f)))
 
 (define (macos-graphics/clear device)
   (send "clear" (index device)))
 
 (define (macos-graphics/flush device)
-  (descriptor device)
-  unspecific)
+  (declare (ignore device))
+  (flush-helper!))
 
 (define (macos-graphics/draw-point device x y)
   (let ((window (descriptor device)))

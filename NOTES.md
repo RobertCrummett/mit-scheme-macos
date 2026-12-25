@@ -227,6 +227,10 @@ it. With `MITSCHEME_GRAPHICS_HIDDEN` set no window is shown but drawing
 and saving work, and the `press` operation fakes the mouse: the tests
 use both. scmutils picks how to make a window by the graphics type's
 name (`display/open.scm`, which this port changes to know `macos`).
+Commands wait in the pipe's buffer until the device's flush, which MIT
+Scheme's graphics procedures call after each drawing unless
+`graphics-enable-buffering` is on; then they wait for `graphics-flush`
+or a command that answers, and a large plot takes about half as long.
 
 **Retina.** A bitmap has as many pixels a point as the sharpest screen
 (2 if one is Retina), so a picture is sharp on any screen its window is
