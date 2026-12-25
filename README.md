@@ -96,7 +96,8 @@ or saves the picture; from Scheme,
     Ctrl-J       always a new line
     Up, Down     move between lines, and through earlier inputs
     Tab          completes a name, or a file name in a string;
-                 Shift-Tab shows a procedure's parameters
+                 Shift-Tab shows the parameters of the call it is in,
+                 a procedure's or a special form's
     Ctrl-R       searches earlier inputs
     Ctrl-G       stops a computation (Ctrl-C asks what to do)
     Ctrl-D       on an empty line, exits
