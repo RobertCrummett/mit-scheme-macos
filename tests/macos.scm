@@ -358,4 +358,21 @@
 			      6 7))
 	      (equal? (error-location condition) "macos-where.scm:7"))))
 
+;;; A file-exists? parses and merges the name, then asks the system: 5 us
+;;; of processor time here, where it was 24 when each call built its
+;;; strings twice and parsed the working directory.  The best of five
+;;; rounds of 10000 (the processor clock ticks at 100 Hz), as other work
+;;; on the machine slows some; a bound of 15 us a call.
+(check 'file-operations-quickly
+       (< (apply min
+		 (map (lambda (round)
+			round
+			(let ((start (process-time-clock)))
+			  (do ((i 0 (+ i 1)))
+			      ((= i 10000))
+			    (file-exists? "macos-where.scm"))
+			  (- (process-time-clock) start)))
+		      (iota 5)))
+	  150))
+
 (exit failures)
