@@ -148,6 +148,7 @@
   (if editor-port-type
       (begin
 	(uninstall-output-colors!)
+	(set! settings-read-from #f)	;all applied again if it comes back
 	(if (eq? (textual-port-type the-console-port) editor-port-type)
 	    (set-textual-port-type! the-console-port base-port-type))
 	(if base-error-port-type
@@ -215,7 +216,6 @@
 ;;; settings, even if the band was saved with the editor on.
 (define (line-editor:restart!)
   (line-editor:uninstall!)
-  (set! settings-read-from #f)		;read them for this process
   (line-editor:install! #t))
 
 ;;;; The prompt operation

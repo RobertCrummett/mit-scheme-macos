@@ -311,6 +311,15 @@ finish()
 # The farewell at exit is grey too.
 if not re.search(GREY + rb"[^\x1b\r\n]+" + RESET + rb"\r\n$", everything):
     sys.exit("no grey farewell: %r" % everything[-100:])
+# And still when the editor has been turned off and on again: its
+# settings are applied again.
+start(sys.argv[1])
+expect(rb"1 \]=> ")
+send("(line-editor #f)\r"); expect(rb"\]=> ")
+send("(line-editor #t)\r"); expect(rb"\]=> ")
+finish()
+if not re.search(GREY + rb"[^\x1b\r\n]+" + RESET + rb"\r\n$", everything):
+    sys.exit("no grey farewell after (line-editor #f) and #t: %r" % everything[-100:])
 
 # Plain mit-scheme: the ";Value:" label is grey, the value not.
 mit_scheme = os.path.join(os.path.dirname(sys.argv[1]), "mit-scheme")
