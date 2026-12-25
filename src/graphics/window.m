@@ -288,7 +288,11 @@ make_bitmap (int width, int height)
   (void) dirty;
   CGImageRef image = [picture image];
   CGContextRef c = [[NSGraphicsContext currentContext] CGContext];
-  CGContextSetInterpolationQuality (c, kCGInterpolationHigh);
+  /* Shown at half its resolution (a Retina picture on a screen that is
+     not), a picture at medium quality looks as if drawn at the
+     screen's: its pixels are averaged in twos.  High quality smears a
+     line one point wide over two pixels.  */
+  CGContextSetInterpolationQuality (c, kCGInterpolationMedium);
   CGContextDrawImage (c, (NSRectToCGRect ([self bounds])), image);
   CGImageRelease (image);
 }
