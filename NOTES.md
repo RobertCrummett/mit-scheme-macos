@@ -179,6 +179,16 @@ runs from uncompiled files died about half the time before the fixes.
   end, checked the start against the missing end: any start but 0 was
   out of range. The line editor's analysis met it at a name in bars,
   `|a(|`. (Not a crash; the Windows port has the same fix.)
+- **A peeked newline** (`runtime/generic-io.scm`) was not counted as a
+  line when read, so the line of a file's port fell behind wherever the
+  reader peeked at a line's end (after a name, for one), and a script's
+  error, or the location of code, came lines early. (Not a crash;
+  Windows has the fix.)
+
+Left as upstream has it: interpreted code finds a variable by scanning
+the bindings added to its environment in turn (`microcode/lookup.c`,
+`scan_frame`), so in an environment given thousands of definitions,
+as by a load of 13,220, each free-variable reference costs about 13 µs.
 
 ## Graphics
 

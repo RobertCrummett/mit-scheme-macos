@@ -355,8 +355,26 @@
 		  (with-exception-handler k (lambda () (plus-car 1)))))))
 	 (and (equal? (condition-source-position condition)
 		      (vector (->namestring (merge-pathnames "macos-where.scm"))
-			      6 7))
-	      (equal? (error-location condition) "macos-where.scm:7"))))
+			      7 7))
+	      (equal? (error-location condition) "macos-where.scm:8"))))
+
+;;; A newline counts as a line when it is read, peeked at first or not
+;;; (the reader peeks at the newline after a name), and unread-char
+;;; takes it back.
+(call-with-output-file "macos-lines.txt"
+  (lambda (port) (write-string "a\nb\n" port)))
+(check 'peeked-newline-counts
+       (call-with-input-file "macos-lines.txt"
+	 (lambda (port)
+	   (read-char port)
+	   (peek-char port)
+	   (read-char port)
+	   (let ((after-read (input-port/line port)))
+	     (unread-char #\newline port)
+	     (let ((after-unread (input-port/line port)))
+	       (read-char port)
+	       (equal? (list after-read after-unread (input-port/line port))
+		       '(1 0 1)))))))
 
 ;;; A file-exists? parses and merges the name, then asks the system: 5 us
 ;;; of processor time here, where it was 24 when each call built its

@@ -207,6 +207,10 @@ check error-in-procedure 14 'in-procedure.scm:4: The object 1, passed as the fir
   "$bin/mit-scheme" in-procedure.scm
 check error-in-loaded-file 14 'loaded.scm:4: The object 1, passed as the first argument to car, is not the correct type.' \
   "$bin/mit-scheme" loads.scm
+# Lines that end in a name, whose newlines the reader peeks at, count.
+printf ';;; Lines 3 and 4 end in a name.\n(define x 1)\nx\nx\n(car x)\n' > "$s/names-end-lines.scm"
+check error-after-names 14 'names-end-lines.scm:5: The object 1, passed as the first argument to car, is not the correct type.' \
+  "$bin/mit-scheme" names-end-lines.scm
 check unclosed 14 'hi
 unclosed.scm:2: Premature EOF: the form that starts here is not closed' \
   "$bin/mit-scheme" unclosed.scm
