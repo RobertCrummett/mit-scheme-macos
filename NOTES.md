@@ -427,7 +427,9 @@ definitions, arglists, documentation, completions), `ide-check.scm` (a
 reader of its own and a static check) and `lsp.scm` (the language
 server, `--lsp`) are the Windows port's, byte for byte but for the last
 section of `lsp.scm`: here a path in a URI is as it is, with / only, and
-two paths are the same only if equal. `ide-system.scm` is this port's:
+two paths are the same only if equal. So is `src/runtime/swank.scm`, but
+for its last section: Emacs's home, where swank looks for the SLIME
+installed, is HOME only. `ide-system.scm` is this port's:
 
 - The runtime's sources and scmutils' come from the program: the
   runtime's 271 files are built into it beside scmutils', as runtime/...

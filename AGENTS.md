@@ -103,6 +103,14 @@ output: `build/test`.
   `call-with-styled-output` (`runtime/usrint.scm`). A port without the
   editor's operations turns these into plain writes, so the output is
   then exactly upstream's.
+- **SLIME**: src/runtime/swank.scm is the Windows port's but for its
+  last section (where Emacs's home is: HOME). It reports the :sigio
+  style, so SLIME's C-c C-c comes as a message, which swank looks for
+  every 0.2 s while Scheme computes; SIGINT (C-c C-c in
+  *inferior-lisp*) still enters the debugger. M-., who-calls, arglists
+  and a frame's source come from src/repl/ide.scm, the same on Windows;
+  ide-system.scm is this port's part. tests/editors.py is a SLIME
+  stand-in, the same on Windows.
 - **Editors on pipes**: where the console's output is not a terminal,
   mechanics writes values as MIT does (";Value: x", simplified), which
   Conjure and xscheme.el look for, and it gives Geiser's Scheme side its
