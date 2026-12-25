@@ -293,6 +293,55 @@
 		      (* 256 (bytevector-u8-ref bytes 11)))))
       (map (lambda (i) (bytevector-u8-ref bytes (+ offset i))) '(2 1 0)))))
 (check 'colours (equal? (saved-colour "#FF8040") '(255 128 64)))
+
+(define (little-endian bytes start count)
+  (do ((i (- count 1) (- i 1))
+       (n 0 (+ (* 256 n) (bytevector-u8-ref bytes (+ start i)))))
+      ((< i 0) n)))
+
+;;; The picture DRAW makes in a WIDTH by HEIGHT window whose coordinates
+;;; are its points (y down), saved in a BMP file (32 bits a pixel, the
+;;; top row first, as ImageIO writes it) and read back: (width height
+;;; dots-per-inch shade), where (shade x y) is the grey of the pixel at
+;;; X, Y, from 0 (black) to 255.
+(define (drawn-picture width height draw)
+  (let ((device (make-graphics-device 'macos width height)))
+    (graphics-set-coordinate-limits device 0 (- height 1) (- width 1) 0)
+    (draw device)
+    (graphics-operation device 'save-image "check-picture.bmp")
+    (graphics-close device)
+    (let* ((bytes (call-with-port (open-binary-input-file "check-picture.bmp")
+		    (lambda (port)
+		      (read-bytevector (file-length "check-picture.bmp") port))))
+	   (start (little-endian bytes 10 4))
+	   (width (little-endian bytes 18 4)))
+      (list width
+	    (- (expt 2 32) (little-endian bytes 22 4))
+	    (round (* (little-endian bytes 38 4) 254/10000))
+	    (lambda (x y)
+	      (let ((i (+ start (* 4 (+ x (* y width))))))
+		(quotient (+ (bytevector-u8-ref bytes i)
+			     (bytevector-u8-ref bytes (+ i 1))
+			     (bytevector-u8-ref bytes (+ i 2)))
+			  3)))))))
+
+(define (shades-are? picture shade pixels)
+  (every (lambda (pixel) (= shade ((cadddr picture) (car pixel) (cadr pixel))))
+	 pixels))
+
+;;; Lines cover whole pixels, both end points' too, and so do dashes.
+(define lines
+  (drawn-picture 40 20
+    (lambda (device)
+      (graphics-draw-line device 2 3 10 3)
+      (graphics-bind-line-style device 2
+	(lambda () (graphics-draw-line device 2 8 14 8))))))
+(check 'line-ends
+       (and (shades-are? lines 0 '((2 3) (6 3) (10 3)))
+	    (shades-are? lines 255 '((1 3) (11 3) (2 2) (2 4)))))
+(check 'dotted-line
+       (and (shades-are? lines 0 '((2 8) (5 8) (8 8) (14 8)))
+	    (shades-are? lines 255 '((3 8) (4 8) (15 8)))))
 (graphics-close window)
 (check 'closed-window
        (string? (error-report (lambda () (graphics-draw-line window 0 0 1 1)))))

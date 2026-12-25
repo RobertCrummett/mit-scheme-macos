@@ -511,10 +511,18 @@ run (const char * line)
 	CGContextFillRect (c, (CGRectMake (a, b, (p -> line_width), (p -> line_width))));
       else
 	{
+	  /* From the middle of one end point's square (a point is the
+	     pen's square with its top left there) to the other's, and
+	     half a width on at each end: so the line covers both
+	     squares, and along an axis, whole pixels, as does each
+	     dash.  */
 	  CGFloat o = (0.5 * (p -> line_width));
+	  double length = (hypot ((d - a), (e - b)));
+	  double ox = (o * (d - a) / length);
+	  double oy = (o * (e - b) / length);
 	  CGContextBeginPath (c);
-	  CGContextMoveToPoint (c, (a + o), (b + o));
-	  CGContextAddLineToPoint (c, (d + o), (e + o));
+	  CGContextMoveToPoint (c, (a + o - ox), (b + o - oy));
+	  CGContextAddLineToPoint (c, (d + o + ox), (e + o + oy));
 	  CGContextStrokePath (c);
 	}
       return (true);
