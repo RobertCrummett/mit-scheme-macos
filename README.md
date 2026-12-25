@@ -116,10 +116,10 @@ procedure that stays plain is missing or misspelt). This follows your
 definitions, lets and macros as you type: in `(define (twice f) (f (f
 1)))` f is bold, since it is called.
 
-`(help)` shows how to look around: `(apropos "integr")` lists the names
-that contain "integr", `(pa procedure)` its parameters, `(pp procedure)`
-its definition, and in mechanics `(source 'name)` where it is defined,
-in scmutils, the runtime or a file loaded. A name that is not bound gets
+`(help)` shows ways to explore: `(pp x)` pretty-prints x (a procedure's
+code), `(pa f)` gives the parameters of f, `(apropos "vector")` the
+names that contain "vector", and in mechanics `(source 'Lagrangian)`
+where Lagrangian is defined, in scmutils, the runtime or a file loaded. A name that is not bound gets
 a "Did you mean" of the names a slip away, and an error in code loaded
 from a file the line it happened at (`;at lag.scm:3`).
 

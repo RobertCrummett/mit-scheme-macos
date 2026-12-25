@@ -125,8 +125,8 @@ too, `FILE:LINE: out of memory; try a larger --heap.`, with 14
 (`gc.scm`). `--debug` starts the error REPL instead. MIT's list of restarts is one
 line, ";Use (restart 1) to return to level 1, or (restart) to choose
 from 3 options." (`condition-restarts-message` in `runtime/rep.scm`). `(help)`, in
-`repl/line-edit.scm`, lists `apropos`, `pa`, `pp`, `source` (mechanics)
-and the editor's keys.
+`repl/line-edit.scm`, lists `pp`, `pa`, `apropos`, `source` (mechanics),
+`restart` and `exit`, as the Windows port's does.
 
 ## Names in UTF-8
 

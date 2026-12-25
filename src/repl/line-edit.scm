@@ -171,31 +171,26 @@
 	  ((eq? what 'styles) (show-styles the-console-port))
 	  (else (change-setting! what arguments)))))
 
-;;; (help): how to find things, in a few lines.
+;;; (help): ways to explore, in a few lines, as the Windows port's.
 (define (help)
   (let ((port (current-output-port))
-	(scmutils? (environment-bound? (nearest-repl/environment) 'source)))
+	(program-name
+	 (access program-name (->environment '(runtime command-line)))))
     (fresh-line port)
     (for-each
      (lambda (line)
-       (if line
-	   (begin
-	     (write-string line port)
-	     (newline port))))
-     (list
-      "To look around:"
-      "  (apropos \"integr\")    the names that contain \"integr\""
-      "  (pa procedure)        its parameters"
-      "  (pp procedure)        its definition; (pp object) shows any object"
-      (and scmutils?
-	   "  (source 'name)        where name is defined, and how")
-      "  (pwd), (cd \"dir\")     the working folder; (load \"file.scm\") runs a file"
-      "  (exit)                leave, as Ctrl-D does"
-      (and editor-port-type
-	   "Keys: Tab completes a name, Shift-Tab shows a call's parameters,")
-      (and editor-port-type
-	   "Up and Down recall what was typed, Ctrl-R searches it, Ctrl-C interrupts.")
-      "The manual: https://www.gnu.org/software/mit-scheme/documentation/"))
+       (write-string (string-pad-right (car line) 23) port)
+       (write-string (cadr line) port)
+       (newline port))
+     `(("(pp x)" "pretty-print x (a procedure you wrote: its code)")
+       ("(pa f)" "the parameters of procedure f")
+       ("(apropos \"vector\")" "the bound names that contain \"vector\"")
+       ,@(if (environment-bound? (nearest-repl/environment) 'source)
+	     '(("(source 'Lagrangian)" "where Lagrangian is defined, and how"))
+	     '())
+       ("(restart 1)" "after an error, back to level 1; (restart) for more")
+       ("(exit)" ,(string-append "leave; " (program-name)
+				 " --help shows the options"))))
     (set! no-value? #t)
     unspecific))
 
