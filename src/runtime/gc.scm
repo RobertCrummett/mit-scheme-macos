@@ -131,7 +131,7 @@ USA.
 	((ucode-primitive exit-with-value 1) #x14))
       (abort->nearest
        (cmdl-message/append
-	(cmdl-message/strings
+	(cmdl-message/note
 	 "Aborting!: out of memory (for more, start Scheme with --heap 200000)")
 	;; Clean up whatever possible to avoid a reoccurrence.
 	(cmdl-message/active

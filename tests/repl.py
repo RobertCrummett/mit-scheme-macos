@@ -289,9 +289,9 @@ send("(if #f #f)\r")
 before = expect(GREY + rb";No return value\." + RESET, raw=True)
 if before.endswith(b"\n\r\n"):
     sys.exit("an empty line before ;No return value.: %r" % before[-40:])
-# Aborts are the REPL's own words too: Ctrl-G, too deep a recursion, and
-# the restart to the top level.  An interrupt key's note is on a line of
-# its own (no "^G;Quit!"), also after Ctrl-C's menu.
+# Aborts are the REPL's own words too: Ctrl-G, too deep a recursion, out
+# of memory, and the restart to the top level.  An interrupt key's note
+# is on a line of its own (no "^G;Quit!"), also after Ctrl-C's menu.
 def own_line(name, before):           # a beep (Ctrl-G) moves nothing
     if not SGR.sub(b"", before).rstrip(b"\x07").endswith(b"\n"):
         sys.exit("%s is not on a line of its own: %r" % (name, before[-40:]))
@@ -303,6 +303,9 @@ own_line(";Up!", expect(GREY + rb";Up!" + RESET, raw=True))
 send("(define (deep n) (+ 1 (deep n)))\r"); expect(rb"#\| deep \|#")
 send("(deep 1)\r")
 expect(GREY + rb";Aborting!: maximum recursion depth exceeded" + RESET, raw=True)
+send("(make-vector 1000000000)\r")
+expect(GREY + rb";Aborting!: out of memory \(for more, start Scheme with --heap 200000\)"
+       + RESET, raw=True)
 send("(restart 1)\r"); expect(GREY + rb";Abort!" + RESET, raw=True)
 finish()
 # The farewell at exit is grey too.
