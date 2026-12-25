@@ -279,6 +279,21 @@ check stack-overflow 14 'deep.scm:2: Aborting!: maximum recursion depth exceeded
   "$bin/mit-scheme" deep.scm
 check batch-stack-overflow 14 'mit-scheme: Aborting!: maximum recursion depth exceeded' \
   sh -c "\"$bin/mit-scheme\" --quiet < deep.scm"
+# Also when the code blocks interrupts as it runs and as it unwinds,
+# which on the full stack would signal the overflow again: the after
+# thunk runs once the stack is empty.
+cat > "$s/unwind.scm" <<'S'
+;;; A stack overflow in code that blocks interrupts, as it runs and as it
+;;; unwinds.
+(define (f n) (+ 1 (f n)))
+(dynamic-wind (lambda () #f)
+	      (lambda () (without-interruption (lambda () (f 0))))
+	      (lambda () (without-interruption (lambda () (open-input-string "")))))
+S
+check stack-overflow-unwinding 14 'unwind.scm:4: Aborting!: maximum recursion depth exceeded' \
+  "$bin/mit-scheme" unwind.scm
+check batch-stack-overflow-unwinding 14 'mit-scheme: Aborting!: maximum recursion depth exceeded' \
+  sh -c "\"$bin/mit-scheme\" --quiet < unwind.scm"
 # So does running out of memory, also with 14.
 printf ';;; Too much for --heap 100:\n(define l (iota 1000000))\n' > "$s/oom.scm"
 check out-of-memory 14 'oom.scm:2: out of memory; try a larger --heap.' \

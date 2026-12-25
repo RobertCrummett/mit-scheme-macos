@@ -211,7 +211,12 @@ USA.
 ;; input that is not a terminal: an abort ("Aborting!: maximum recursion
 ;; depth exceeded") ends Scheme there.  Called with the message where the
 ;; abort happened, it returns #f, or the message to print instead once
-;; the stack is unwound, which exits.
+;; the stack is unwound, which exits.  After a stack overflow, where it
+;; happened is a full stack, with interrupts off and the guard's room
+;; left: little can be done there.  Blocking interrupts, as opening a
+;; channel does (without-interruption), enables the stack-overflow
+;; interrupt (in interrupt-mask/gc-ok), which the microcode signals again
+;; at once, and again, until the stack runs out: a segmentation fault.
 (define batch-abort-handler #f)
 
 (define (cmdl-abort-restart? restart)
