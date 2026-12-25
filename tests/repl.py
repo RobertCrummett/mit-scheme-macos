@@ -947,3 +947,30 @@ send("(+ 1 2)\r"); expect(rb";Value: 3", raw=True)
 finish()
 if re.search(GREY, everything):
     sys.exit("grey with NO_COLOR")
+
+# Tab completes a name from those the REPL's environment binds
+# (ide-completions); mit-scheme's reader folds case, so a name begun in
+# capitals completes in lower case.  Shift-Tab shows under the input the
+# parameters of the call it is in: a procedure's, from its code (map's
+# without the entity map itself), or a special form's.  As Windows'
+# tests/repl/complete.txt.
+start(mit_scheme)
+prompt()
+send("(string-pad-l"); idle(0.2); send("\t"); expect(rb"string-pad-left")
+send(' "ab" 4)\r'); expect(rb';Value: "  ab"')
+prompt()
+send("(STRING-PAD-R"); idle(0.2); send("\t"); expect(rb"\(string-pad-right")
+send(' "ab" 4)\r'); expect(rb';Value: "ab  "')
+for call, hint in [("(string-pad-left", rb"\(string-pad-left string n #!optional char\)"),
+                   ("(let", rb"\(let bindings \. body\)"),
+                   ("(map", rb"\(map procedure first \. rest\)")]:
+    prompt()
+    send(call); idle(0.2); send("\x1b[Z"); expect(hint)
+    send("\x07"); expect(rb"Quit!")
+finish()
+# In mechanics Tab completes scmutils' names (complete-mechanics.txt).
+start(sys.argv[1])
+prompt()
+send("(Lagrange-equa"); idle(0.2); send("\t"); expect(rb"Lagrange-equations")
+send("\x07"); expect(rb"Quit!")
+finish()

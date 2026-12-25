@@ -10,7 +10,7 @@
 ;;; (ide-definitions symbol env)   => ((file line column) ...)
 ;;; (ide-definition-texts symbol env) => ((file line column text) ...)
 ;;; (ide-source-text file)         => string, or #f
-;;; (ide-arglist symbol env)       => "(name a b #!optional c)", or #f
+;;; (ide-arglist symbol env quick?) => "(name a b #!optional c)", or #f
 ;;; (ide-documentation symbol env) => string, or #f
 ;;; (ide-documentation-parts symbol env)
 ;;;                                => (arglist sentence location comment code), or #f
@@ -797,12 +797,17 @@
     (import . sets)
     (include . files)))
 
-;;; (name . parameters) from what is known of PROCEDURE's code.
+;;; (name . parameters) from what is known of PROCEDURE's code.  An
+;;; entity's procedure (map's, for one) gets the entity itself first.
 (define (procedure-header name procedure)
   (safely (lambda ()
 	    (let ((lambda (procedure-lambda procedure)))
 	      (and lambda
-		   (cons name (unsyntax-lambda-list lambda)))))
+		   (let ((parameters (unsyntax-lambda-list lambda)))
+		     (cons name
+			   (if (and (entity? procedure) (pair? parameters))
+			       (cdr parameters)
+			       parameters))))))
 	  #f))
 
 ;;; The header in a definition: (define (f a b) ...) or (define f (lambda
@@ -874,23 +879,28 @@
 				    (else #f))))
 		       fields)))))))
 
-(define (ide-arglist symbol #!optional env)
+;;; QUICK? (for the REPL's Shift-Tab): from the procedure's own code and
+;;; the special forms' list only, not from the sources, whose definitions
+;;; may take a moment to find the first time.
+(define (ide-arglist symbol #!optional env quick?)
   (safely
    (lambda ()
-     (let ((header (arglist-header (->symbol symbol) (->env env) 0)))
+     (let ((header (arglist-header (->symbol symbol) (->env env) 0
+				   (and (not (default-object? quick?)) quick?))))
        (and header (write-to-string header))))
    #f))
 
-(define (arglist-header name env depth)
+(define (arglist-header name env depth quick?)
   (let ((value (value-of name env)))
-    (or (any (lambda (definition)
-	       (let ((header (definition-header definition)))
-		 (cond ((pair? header) header)
-		       ((and (symbol? header) (< depth 4))
-			(let ((other (arglist-header header env (+ depth 1))))
-			  (and other (rename-header other name))))
-		       (else #f))))
-	     (find-definitions name env))
+    (or (and (not quick?)
+	     (any (lambda (definition)
+		    (let ((header (definition-header definition)))
+		      (cond ((pair? header) header)
+			    ((and (symbol? header) (< depth 4))
+			     (let ((other (arglist-header header env (+ depth 1) #f)))
+			       (and other (rename-header other name))))
+			    (else #f))))
+		  (find-definitions name env)))
 	(and (procedure? value) (procedure-header name value))
 	(and (eq? (kind-of name env) 'macro)
 	     (assq name special-form-arglists)))))
@@ -1154,15 +1164,26 @@
     (hash-table-keys table)))
 
 ;;; PREFIX is folded to lower case if the reader folds case, as it does
-;;; what is typed.
+;;; what is typed.  The names that match are found first, and then made
+;;; unique: the REPL's Tab waits for this.
 (define (ide-completions prefix #!optional env)
   (safely (lambda ()
 	    (let ((prefix (if (param:reader-fold-case?)
 			      (string-downcase prefix)
 			      prefix)))
-	      (sort (filter (lambda (s) (string-prefix? prefix s))
-			    (map symbol->string (visible-names (->env env))))
-		    string<?)))
+	      (let loop ((names
+			  (sort (append-map
+				 (lambda (env)
+				   (filter (lambda (s) (string-prefix? prefix s))
+					   (map symbol->string
+						(environment-bound-names env))))
+				 (environment-chain (->env env)))
+				string<?))
+			 (unique '()))
+		(cond ((null? names) (reverse! unique))
+		      ((and (pair? unique) (string=? (car names) (car unique)))
+		       (loop (cdr names) unique))
+		      (else (loop (cdr names) (cons (car names) unique)))))))
 	  '()))
 
 (define (ide-apropos string #!optional env)

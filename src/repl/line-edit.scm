@@ -1692,9 +1692,12 @@
 	     (prefix (substring buf start pt)))
 	(if (string=? prefix "")
 	    (insert! "  ")
-	    (complete-from! prefix (completions prefix)
+	    ;; A prefix in capitals completes in lower case, where the
+	    ;; reader folds case (ide-completions).
+	    (complete-from! prefix (ide-completions prefix)
 			    (lambda (name)
-			      (insert! (string-tail name (string-length prefix))))))))
+			      (delete-range! start pt)
+			      (insert! name))))))
 
     ;; In a string: a file name, in the directory typed so far (or the
     ;; working directory).  FROM is where its last part starts in BUF, after
@@ -1973,39 +1976,27 @@
 		 (loop (cdr stack)))))
       (name-from (token-start text pos))))
 
-;; What to show for NAME in ENV: its parameters, if it is a procedure.
+;; What to show for NAME in ENV: its parameters, if it is a procedure or
+;; a special form.  They come from ide-arglist, quick: from the code's
+;; debugging information (as for pa), or the special forms' list.
 (define (parameter-hint name env)
   (let ((symbol (string->symbol name)))
     (case (environment-reference-type env symbol)
       ((unbound) (string-append name " is not defined"))
       ((unassigned) (string-append name " is not assigned yet"))
-      ((macro) (string-append name " is a special form"))
+      ((macro)
+       (or (ide-arglist symbol env #t)
+	   (string-append name " is a special form")))
       (else
        (let ((object (environment-lookup env symbol)))
-	 (if (procedure? object)
-	     (procedure-hint symbol object)
-	     (string-append name " is not a procedure")))))))
-
-;; The parameter list comes from the debugging information (as for pa).
-(define (procedure-hint symbol procedure)
-  (let ((parameters
-	 (quietly
-	  (lambda ()
-	    (let ((l (procedure-lambda procedure)))
-	      (and l (list (unsyntax-lambda-list l))))))))
-    (cond (parameters
-	   (let ((parameters (car parameters)))
-	     (write-to-string
-	      (cons symbol
-		    ;; An entity's procedure gets the entity itself first.
-		    (if (and (entity? procedure) (pair? parameters))
-			(cdr parameters)
-			parameters)))))
-	  ((and (primitive-procedure? procedure)
-		(primitive-procedure-documentation procedure)))
-	  (else
-	   (string-append (symbol->string symbol) " takes "
-			  (ide-arity-text (procedure-arity procedure)))))))
+	 (cond ((not (procedure? object))
+		(string-append name " is not a procedure"))
+	       ((ide-arglist symbol env #t))
+	       ((and (primitive-procedure? object)
+		     (primitive-procedure-documentation object)))
+	       (else
+		(string-append name " takes "
+			       (ide-arity-text (procedure-arity object))))))))))
 
 ;;;; Completion candidates
 
@@ -2014,11 +2005,6 @@
 	  (if (environment-has-parent? env)
 	      (bound-names (environment-parent env))
 	      '())))
-
-(define (completions prefix)
-  (dedupe (sort (filter (lambda (s) (string-prefix? prefix s))
-			(map symbol->string (bound-names (nearest-repl/environment))))
-		string<?)))
 
 ;; The names in directory DIR (as typed: relative to the working
 ;; directory) that start with PREFIX; a directory's name ends in "/".
