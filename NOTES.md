@@ -53,9 +53,10 @@ changes (`make clean` if that ever matters).
 `microcode/embedded.c` reads a tar archive linked into the executable
 as the section `__TEXT,__scheme_files`: the two bands first, the
 compressed debugging information (`runtime/list.bci` and so on, under
-the names the compiled code records), and scmutils' sources. A file in
-it is named as if the program were a folder, `.../mit-scheme/all.com`,
-which no real file can be, so `fasl.c` tries real files first.
+the names the compiled code records), and the runtime's and scmutils'
+sources. A file in it is named as if the program were a folder,
+`.../mit-scheme/all.com`, which no real file can be, so `fasl.c` tries
+real files first.
 
 - The band: `mechanics.com` when the program is run as `mechanics`
   (`build/mechanics` is a link), else `all.com`; `--band` or
