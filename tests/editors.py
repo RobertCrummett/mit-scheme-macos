@@ -367,6 +367,24 @@ def swank(program, work, mech):
     items = ok_value(ret)
     check(name + ' swank: apropos',
           isinstance(items, list) and items and plist(items[0]).get(Sym(':designator')), ret)
+    ret, ev = s.rex('(swank:apropos-list-for-emacs "string-pad" nil nil nil)')
+    items = [plist(i) for i in ok_value(ret) or []]
+    check(name + ' swank: apropos gives arglists',
+          any(i.get(Sym(':designator')) == 'string-pad-left'
+              and str(i.get(Sym(':function'))).startswith('(string-pad-left string n')
+              for i in items), ret)
+    if not mech:
+        # The reader folds case in mit-scheme, and so do completions.
+        ret, ev = s.rex('(swank:simple-completions "STRING-PAD" (quote nil))')
+        check(name + ' swank: completions of a prefix in capitals',
+              'string-pad-left' in str(ok_value(ret)), ret)
+    # ide.scm's parts, as editors' servers use them.
+    ret, ev = listener("(ide-arity-text '(2 . 3))")
+    check(name + ' swank: ide-arity-text', '"2 or 3 arguments"' in output(ev), (ret, ev))
+    ret, ev = listener("(let ((p (ide-documentation-parts 'string-pad-left)))"
+                       " (list (car p) (length p) (string? (car (caddr p)))))")
+    check(name + ' swank: ide-documentation-parts',
+          '"(string-pad-left string n #!optional char)" 5 #t' in output(ev), (ret, ev))
     ret, ev = s.rex('(swank:swank-expand-1 "(let* ((a 1) (b a)) b)")')
     check(name + ' swank: macroexpand', 'let' in str(ok_value(ret)), ret)
 

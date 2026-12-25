@@ -79,23 +79,27 @@ USA.
 (define (start-swank #!optional port version)
   (if (and (not (default-object? version)) (string? version))
       (set! slime-version version))
-  (let* ((file
-	  (and (not (default-object? port))
-	       (not (exact-nonnegative-integer? port))
-	       port))
-	 (number&socket
-	  (let loop ((number (if (and (not (default-object? port)) (not file))
-				 port
-				 4005)))
-	    (let ((open
-		   (lambda ()
-		     (open-tcp-server-socket number (host-address-loopback)))))
-	      (if (and file (< number 4100))
-		  (let ((socket (ignore-errors open)))
-		    (if (condition? socket)
-			(loop (+ number 1))
-			(cons number socket)))
-		  (cons number (open))))))
+  (let ((file (and (string? port) port)))
+    (serve-one-connection (cond (file #f)
+				((default-object? port) 4005)
+				(else port))
+			  file
+			  "Swank"
+			  " (M-x slime-connect in Emacs)"
+			  serve)))
+
+;;; One connection from an editor, for start-swank and start-slynk: on
+;;; 127.0.0.1, port NUMBER, or (if NUMBER is #f) the first free port from
+;;; 4005 to 4100.  The port's number is written in FILE if that is a
+;;; file name; the console is told ";NAME on 127.0.0.1 port N", with
+;;; HINT after it when there is no FILE.  SERVE is given the connection,
+;;; and the server's socket is closed after it.
+(define (serve-one-connection number file name hint serve)
+  (let* ((number&socket
+	  (if number
+	      (cons number
+		    (open-tcp-server-socket number (host-address-loopback)))
+	      (free-port 4005)))
 	 (number (car number&socket))
 	 (socket (cdr number&socket)))
     (dynamic-wind
@@ -107,14 +111,24 @@ USA.
 		  (write number p))))
 	  (let ((port (notification-output-port)))
 	    (fresh-line port)
-	    (write-string ";Swank on 127.0.0.1 port " port)
+	    (write-string ";" port)
+	    (write-string name port)
+	    (write-string " on 127.0.0.1 port " port)
 	    (write number port)
 	    (if (not file)
-		(write-string " (M-x slime-connect in Emacs)" port))
+		(write-string hint port))
 	    (newline port))
 	  (serve (tcp-server-binary-connection-accept socket #t #f)))
 	(lambda ()
 	  (close-tcp-server-socket socket)))))
+
+(define (free-port number)		;(NUMBER . SOCKET), from NUMBER to 4100
+  (let ((socket (ignore-errors
+		 (lambda ()
+		   (open-tcp-server-socket number (host-address-loopback))))))
+    (cond ((not (condition? socket)) (cons number socket))
+	  ((< number 4100) (free-port (+ number 1)))
+	  (else (error "No free port from 4005 to 4100.")))))
 
 (define (serve socket)
   (with-simple-restart 'disconnect "Close connection."
@@ -834,7 +848,7 @@ USA.
 	 (binding-type (if binding (get-object-type-name binding) #f))
 	 (params
 	  (if (and binding (procedure? binding))
-	      (procedure-parameters symbol env)
+	      (ide 'ide-arglist symbol env)
 	      #f)))
     (string-append
      (let ((documentation (ide 'ide-documentation symbol env)))
@@ -933,25 +947,10 @@ USA.
 
 (define (swank:operator-arglist socket name pstring)
   socket
-  (let ((v (or (ignore-errors*
-		(lambda ()
-		  (ide 'ide-arglist (string->symbol name) (pstring->env pstring))))
-	       (ignore-errors
-	    (lambda ()
-	      (call-with-output-string
-		(lambda (port)
-		  (parameterize ((current-output-port port))
-		    (carefully-pa
-		     (eval (read-from-string name)
-			   (pstring->env pstring)))))))))))
-    (if (or (not v) (condition? v)) 'nil v)))
-
-(define (carefully-pa o)
-  (cond ((arity-dispatched-procedure? o)
-	 ;; MIT Scheme crashes for (pa /)
-	 (display "arity-dispatched-procedure"))
-	((procedure? o) (pa o))
-	(else (error "Not a procedure"))))
+  (or (ignore-errors*
+       (lambda ()
+	 (ide 'ide-arglist (string->symbol name) (pstring->env pstring))))
+      'nil))
 
 (define (swank:connection-info socket)
   socket
@@ -1041,45 +1040,6 @@ USA.
   packages
   '())
 
-(define swank-extra-documentation
-  '((let bindings . body)
-    (let* bindings . body)
-    (letrec bindings . body)
-    (receive bindings expression . body)
-    (define name . body)
-    (quote expression)
-    (quasiquote expression)
-    (unquote expression)
-    (unquote-splicing expression)
-    (if test then else)
-    (set! name value)))
-
-(define (procedure-parameters symbol env)
-  (let ((arglist (ide 'ide-arglist symbol env)))
-    (or (and arglist (ignore-errors* (lambda () (read-from-string arglist))))
-	(procedure-parameters-1 symbol env))))
-
-(define (procedure-parameters-1 symbol env)
-  (let ((type (environment-reference-type env symbol)))
-    (let ((ans (if (eq? type 'normal)
-		   (let ((binding (environment-lookup env symbol)))
-		     ;; pa writes the parameters, or (when the code has no
-		     ;; debugging information, as scmutils') a sentence.
-		     (and (procedure? binding)
-			  (let ((text
-				 (string-trim
-				  (call-with-output-string
-				    (lambda (port)
-				      (parameterize ((current-output-port port))
-					(pa binding)))))))
-			    (and (string-prefix? "(" text)
-				 (cons symbol (read-from-string text))))))
-		   (let ((extra (assq symbol swank-extra-documentation)))
-		     (if extra
-			 extra
-			 #f)))))
-      ans)))
-
 (define (find-string-before-swank-cursor-marker expr)
   (if (list? expr)
       (if (member 'swank::%cursor-marker% expr)
@@ -1096,28 +1056,18 @@ USA.
   (let ((op-string (find-string-before-swank-cursor-marker expr)))
     (if op-string
 	(let* ((op (string->symbol op-string))
-	       (env (buffer-env))
-	       (ans (procedure-parameters op env)))
-	  (list (cond (ans (write-to-string ans))
+	       (env (buffer-env)))
+	  (list (cond ((ide 'ide-arglist op env))
 		      ((and (eq? 'normal (environment-reference-type env op))
 			    (procedure? (environment-lookup env op)))
 		       (string-append "(" op-string " ...): "
-				      (arity-text
-				       (procedure-arity
-					(environment-lookup env op)))))
+				      (or (ide 'ide-arity-text
+					       (procedure-arity
+						(environment-lookup env op)))
+					  "")))
 		      (else ':not-available))
 		't))
 	(list ':not-available 't))))
-
-(define (arity-text arity)
-  (let ((low (procedure-arity-min arity))
-	(high (procedure-arity-max arity)))
-    (define (arguments n)
-      (string-append (number->string n)
-		     (if (= n 1) " argument" " arguments")))
-    (cond ((not high) (string-append "at least " (arguments low)))
-	  ((= low high) (arguments low))
-	  (else (string-append (number->string low) " to " (arguments high))))))
 
 (define (swank:quit-lisp socket)
   socket
@@ -1501,23 +1451,8 @@ swank:xref
 
 (define (swank:simple-completions socket string pstring)
   socket
-  (let ((strings (all-completions string (pstring->env pstring))))
-    (list (sort strings string<?)
-	  (longest-common-prefix strings))))
-
-(define (all-completions prefix environment)
-  (let ((prefix
-	 (if (get-param:reader-fold-case?)
-	     (string-downcase prefix)
-	     prefix))
-	(completions '()))
-    (for-each-interned-symbol
-     (lambda (symbol)
-       (if (and (string-prefix? prefix (symbol->string symbol))
-		(environment-bound? environment symbol))
-	   (set! completions (cons (symbol->string symbol) completions)))
-       unspecific))
-    completions))
+  (let ((strings (or (ide 'ide-completions string (pstring->env pstring)) '())))
+    (list strings (longest-common-prefix strings))))
 
 ;;; Completions by prefix, as SLIME's fuzzy completion takes them:
 ;;; (COMPLETION SCORE CHUNKS FLAGS).
@@ -1525,7 +1460,7 @@ swank:xref
   socket options
   (list (map (lambda (completion)
 	       (list completion 1 (list (list 0 string)) ""))
-	     (sort (all-completions string (pstring->env pstring)) string<?))
+	     (or (ide 'ide-completions string (pstring->env pstring)) '()))
 	'nil))
 
 (define (swank:fuzzy-completion-selected socket original completion)
@@ -1549,22 +1484,20 @@ swank:xref
 	 (if (elisp-true? external-only?)
 	     system-global-environment
 	     (pstring->env pstring))))
-    (map (lambda (symbol)
-	   `(:designator ,(symbol->string symbol)
-	     ,@(case (environment-reference-type env symbol)
-		 ((unbound) '())
-		 ((unassigned) '(:variable "unassigned"))
-		 ((macro) '(:macro "syntax"))
-		 (else
-		  (let ((v (environment-lookup env symbol)))
-		    (if (procedure? v)
-			(let ((params
-			       (ignore-errors
-				(lambda () (procedure-parameters symbol env)))))
-			  `(:function ,(write-to-string
-					(if (pair? params) params v))))
-			`(:variable ,(->line v))))))))
-	 (apropos-list text env #t))))
+    (map (lambda (entry)
+	   (let ((symbol (string->symbol (car entry))))
+	     `(:designator ,(car entry)
+	       ,@(case (environment-reference-type env symbol)
+		   ((unbound) '())
+		   ((unassigned) '(:variable "unassigned"))
+		   ((macro) '(:macro "syntax"))
+		   (else
+		    (let ((v (environment-lookup env symbol)))
+		      (if (procedure? v)
+			  `(:function ,(or (ide 'ide-arglist symbol env)
+					   (write-to-string v)))
+			  `(:variable ,(->line v)))))))))
+	 (or (ide 'ide-apropos text env) '()))))
 
 (define (swank:list-all-package-names socket . args)
   socket args

@@ -70,8 +70,8 @@ output: `build/test`.
   `slynk.scm`, `src/runtime/swank.scm`, and `tests/lsp.py`, `editors.py`,
   `sly.py`, `conjure.py`, `geiser.py` and `geiser-mit`, are the Windows
   port's, byte for byte but for the last sections of `lsp.scm` (paths),
-  `swank.scm` (Emacs's home) and `sly.py` (Ctrl-C): change them there
-  and copy them. What differs between the systems is in those
+  `swank.scm` (Emacs's home) and `sly.py` (Ctrl-C), and one check in
+  `editors.py` (NOTES.md): change them there and copy them. What differs between the systems is in those
   sections and `src/repl/ide-system.scm`.
 - Band code that is loaded, not compiled into the runtime, must call
   primitives with `make-primitive-procedure`, not `ucode-primitive`.
