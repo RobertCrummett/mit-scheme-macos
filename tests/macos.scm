@@ -113,6 +113,9 @@
 (call-with-output-file "λ.txt" (lambda (port) (write-string "λ" port)))
 (check 'utf8-directory-read
        (member "λ.txt" (map file-namestring (directory-read "./"))))
+(check 'directory-read-files-only
+       (not (any (lambda (name) (member name '("." "..")))
+		 (map file-namestring (directory-read "./")))))
 (check 'utf8-subprocess
        (string-search-forward "λ.txt"
 			      (call-with-output-string

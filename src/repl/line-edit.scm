@@ -1908,7 +1908,6 @@
 		(lambda (pathname)
 		  (let ((name (file-namestring pathname)))
 		    (and (string-prefix-ci? prefix name)
-			 (not (member name '("." "..")))
 			 (if (file-directory? pathname)
 			     (string-append name "/")
 			     name))))
