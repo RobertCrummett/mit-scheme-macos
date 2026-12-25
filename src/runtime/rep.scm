@@ -577,6 +577,12 @@ USA.
 	  (let ((line (condition-source-line condition)))
 	    (and line
 		 (cmdl-message/note (string-append "at " line)))))
+     ;; ";Did you mean fop?" after ";Unbound variable: foo"
+     (and (not message)
+	  condition
+	  (let ((hint (did-you-mean condition)))
+	    (and hint
+		 (cmdl-message/note hint))))
      (and condition
 	  repl:allow-restart-notifications?
 	  (condition-restarts-message condition))

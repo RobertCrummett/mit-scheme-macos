@@ -113,8 +113,9 @@ named as given, another relative to the working directory. Else it is
 where the top-level form being read or evaluated starts, in the
 innermost file being loaded: `load.scm` counts the forms, and the file
 is read again, from a string, for the reader to find the line
-(`datum-line` in `reader.scm`). The line editor adds "did you mean" for an unbound name, also
-in the REPL (`error-hint`, `similar-names` in `repl/line-edit.scm`).
+(`datum-line` in `reader.scm`). An unbound name gets "did you mean", in
+the REPL too (`error-hint` and `did-you-mean` in
+`runtime/command-line.scm`).
 An abort (`;Aborting!: maximum recursion depth exceeded`) ends them
 too, as `FILE:LINE: Aborting!: …` with 14: the script runs inside the
 level-1 REPL, which the abort would start again, reading the console
@@ -460,8 +461,8 @@ positions, in runs alternated with the machine idle.
 After an error the REPL writes `;at lag.scm:3`, as a note, when the
 innermost frame that has a location is near (the first 100
 subproblems, back to the evaluation the error came from). The line
-editor shows it as part of the error, before the restarts and its
-";Did you mean". The search takes 12 ms at worst (150 interpreted
+editor shows it as part of the error, before ";Did you mean" and the
+restarts. The search takes 12 ms at worst (150 interpreted
 frames, none located, with 35,500 pieces of scode from big.scm).
 ide.scm's definitions and frame locations (SLIME's M-. and frame
 sources) take source-location's: a procedure from a loaded file then

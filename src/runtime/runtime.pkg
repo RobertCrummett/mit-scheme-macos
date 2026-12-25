@@ -3636,7 +3636,9 @@ USA.
 	  command-line-arguments
 	  scheme-program-name
 	  set-command-line-parser!
-	  simple-command-line-parser))
+	  simple-command-line-parser)
+  (export (runtime rep)
+	  did-you-mean))
 
 (define-package (runtime microcode-errors)
   (files "microcode-errors")

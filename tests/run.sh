@@ -286,6 +286,11 @@ cp "$root/tests/srcpos.scm" "$s/srcpos.scm"
 check debugger-source-lines 0 '1' sh -c "printf '(load \"srcpos.scm\")\n((L-free-rectangular 3) (vector 1))\n(debug)\nu\nl\nq\n(car 5)\n' |
   \"$bin/mit-scheme\" --no-init-file 2>&1 | tr '\n' '~' |
   grep -c '~;The object 1, passed as the second argument to vector-ref, is not in the correct range.~;at srcpos.scm:3~;To continue: (restart 2) .*~3 debug> u~Subproblem level: 1~Expression (from stack):~    (let ((vx (velocities local 0)) (vy <!>))~      (\* 1/2 m (+ (square vx) (square vy))))~ subproblem being executed (marked by <!>):~    (velocities local 1)~ at srcpos.scm:7~Environment created by a LAMBDA special form~~ applied to: (#(1))~.*~3 debug> l~(let [^~]*~  [^~]*~ at srcpos.scm:6~.*~;The object 5, passed as the first argument to car, is not the correct type.~;To continue: '"
+# An unbound name, in a REPL without the line editor (from a pipe): the
+# names a slip away, before the restarts.
+check repl-did-you-mean 0 '1' sh -c "echo '(fold-lft + 0 (list 1 2))' |
+  \"$bin/mit-scheme\" --no-init-file 2>&1 | tr '\n' '~' |
+  grep -c '~;Unbound variable: fold-lft~;Did you mean fold-left?~;To continue: '"
 
 if [ "$all" = all ]; then
   echo "== MIT Scheme's tests (tests/check.scm)"

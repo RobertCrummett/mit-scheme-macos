@@ -138,14 +138,14 @@ USA.
 
 ;;; "FILE:LINE: " and the error's report, on standard error, and the exit
 ;;; code 14.  FILE:LINE is where the error happened (error-location);
-;;; with no file, the report is MIT's ";report".  error-hint, if set (by
-;;; the line editor, src/repl/line-edit.scm), adds a hint, as "did you
-;;; mean for?" for an unbound variable.  Also batch-error-handler
-;;; (runtime/error.scm) in batch mode with input that is not a terminal.
+;;; with no file, the report is MIT's ";report".  error-hint adds a hint,
+;;; as "did you mean for?" for an unbound variable.  Also
+;;; batch-error-handler (runtime/error.scm) in batch mode with input that
+;;; is not a terminal.
 (define (error-exit condition)
   (let ((port (console-error-port))
 	(where (guarded (lambda () (error-location condition)) #f))
-	(hint (and error-hint (guarded (lambda () (error-hint condition)) #f))))
+	(hint (error-hint condition)))
     (fresh-line (console-i/o-port))
     (flush-output (console-i/o-port))
     (if where
@@ -167,7 +167,11 @@ USA.
     (newline port)
     (exit 14)))
 
-(define error-hint #f)
+;;; "did you mean a or b?", or #f
+(define (error-hint condition)
+  (let ((names (condition-suggestions condition)))
+    (and (pair? names)
+	 (string-append "did you mean " (names-phrase names) "?"))))
 
 ;;; An abort, as "Aborting!: maximum recursion depth exceeded", in a
 ;;; script or in batch mode (batch-abort-handler in runtime/rep.scm):
@@ -489,3 +493,121 @@ USA.
       '("Appends all ARGs (until the end of the command-line)"
 	"to the list (command-line-arguments).")
       (default-object)))))
+
+;;;; Hints
+
+;;; For an unbound variable, the bound names a few typing slips from it (a
+;;; letter left out, added or changed, or two swapped), nearest first, at
+;;; most 3; otherwise ().  The REPL shows them after the error (rep.scm),
+;;; and a script's error line ends with them.
+(define (condition-suggestions condition)
+  (if (eq? condition-type:unbound-variable (condition/type condition))
+      (let ((name (access-condition condition 'location))
+	    (environment (access-condition condition 'environment)))
+	(if (and (symbol? name) (environment? environment))
+	    (call-with-current-continuation
+	      (lambda (k)
+		(bind-condition-handler (list condition-type:error)
+		    (lambda (condition)
+		      condition
+		      (k '()))
+		  (lambda ()
+		    (let ((names (close-names (symbol->string name)
+					      (visible-names environment))))
+		      (list-head names (min 3 (length names))))))))
+	    '()))
+      '()))
+
+;;; "Did you mean a or b?", or #f
+(define (did-you-mean condition)
+  (let ((names (condition-suggestions condition)))
+    (and (pair? names)
+	 (string-append "Did you mean " (names-phrase names) "?"))))
+
+;;; The names bound in ENVIRONMENT and its ancestors, as strings.
+(define (visible-names environment)
+  (let loop ((environment environment) (names '()))
+    (let ((names
+	   (fold (lambda (name names)
+		   (if (symbol? name)
+		       (cons (symbol->string name) names)
+		       names))
+		 names
+		 (environment-bound-names environment))))
+      (if (environment-has-parent? environment)
+	  (loop (environment-parent environment) names)
+	  names))))
+
+;;; "a", "a or b", "a, b or c"
+(define (names-phrase names)
+  (cond ((null? (cdr names)) (car names))
+	((null? (cddr names)) (string-append (car names) " or " (cadr names)))
+	(else (string-append (car names) ", " (names-phrase (cdr names))))))
+
+;;; The CANDIDATES (strings) nearest to STRING, nearest first: a few
+;;; insertions, deletions, changes or swaps of two characters away.
+;;; Every name of one or two letters is a slip from another: none for them.
+(define (close-names string candidates)
+  (let* ((n (string-length string))
+	 (limit (cond ((fix:< n 3) 0)
+		      ((fix:< n 6) 1)
+		      (else (fix:min 3 (fix:quotient n 3))))))
+    (delete-duplicates
+     (map cdr
+	  (sort (filter-map (lambda (candidate)
+			      (and (fix:> limit 0)
+				   (not (string=? candidate string))
+				   (let ((d (edit-distance string candidate
+							   limit)))
+				     (and d (cons d candidate)))))
+			    candidates)
+		(lambda (a b)
+		  (or (fix:< (car a) (car b))
+		      (and (fix:= (car a) (car b))
+			   (string<? (cdr a) (cdr b)))))))
+     string=?)))
+
+;;; The optimal-string-alignment distance between A and B, or #f if it
+;;; is more than LIMIT.
+(define (edit-distance a b limit)
+  (let ((n (string-length a))
+	(m (string-length b)))
+    (and (fix:<= (fix:- (fix:max n m) (fix:min n m)) limit)
+	 (let ((first (make-vector (fix:+ m 1) 0)))
+	   (do ((j 0 (fix:+ j 1)))
+	       ((fix:> j m))
+	     (vector-set! first j j))
+	   ;; ROW is row I, PREVIOUS row I-1 and BEFORE row I-2.
+	   (let loop ((i 1)
+		      (before (make-vector (fix:+ m 1) 0))
+		      (previous first)
+		      (row (make-vector (fix:+ m 1) 0))
+		      (previous-least 0))
+	     (if (fix:> i n)
+		 (let ((d (vector-ref previous m)))
+		   (and (fix:<= d limit) d))
+		 (let ((ai (string-ref a (fix:- i 1))))
+		   (vector-set! row 0 i)
+		   (let row-loop ((j 1) (least i))
+		     (if (fix:<= j m)
+			 (let* ((bj (string-ref b (fix:- j 1)))
+				(d (fix:min
+				    (fix:+ (vector-ref previous (fix:- j 1))
+					   (if (char=? ai bj) 0 1))
+				    (fix:+ (fix:min (vector-ref previous j)
+						    (vector-ref row (fix:- j 1)))
+					   1)))
+				(d (if (and (fix:> i 1)
+					    (fix:> j 1)
+					    (char=? ai (string-ref b (fix:- j 2)))
+					    (char=? (string-ref a (fix:- i 2)) bj))
+				       (fix:min d
+						(fix:+ (vector-ref before (fix:- j 2))
+						       1))
+				       d)))
+			   (vector-set! row j d)
+			   (row-loop (fix:+ j 1) (fix:min least d)))
+			 ;; Later rows are no less than these two.
+			 (and (not (and (fix:> least limit)
+					(fix:> previous-least limit)))
+			      (loop (fix:+ i 1) previous row before least)))))))))))
