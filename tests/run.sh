@@ -52,6 +52,17 @@ else
   tail -20 "$work/editors.log"
 fi
 
+echo "== editors: SLY over slynk (tests/sly.py)"
+mkdir "$work/sly"
+if python3 -I "$root/tests/sly.py" "$work/sly" "$bin/mit-scheme" "$bin/mechanics" \
+     > "$work/sly.log" 2>&1
+then
+  tail -1 "$work/sly.log"
+else
+  status=1
+  tail -20 "$work/sly.log"
+fi
+
 echo "== editors: the language server, --lsp (tests/lsp.py)"
 mkdir "$work/lsp"
 if python3 -I "$root/tests/lsp.py" "$work/lsp" "$bin/mit-scheme" "$bin/mechanics" \
