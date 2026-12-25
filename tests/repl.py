@@ -4,6 +4,11 @@
 #   python3 tests/repl.py build/mechanics
 import codecs, fcntl, os, pty, re, select, struct, subprocess, sys, termios, time, unicodedata
 
+# The REPL's history and settings: files in the scratch folder, unless
+# run.sh gives its own, never the user's ~/.mit-scheme.
+os.environ.setdefault("MITSCHEME_REPL_HISTORY", os.path.abspath("history"))
+os.environ.setdefault("MITSCHEME_REPL_SETTINGS", os.path.abspath("settings.scm"))
+
 with open("é.scm", "w", encoding="utf-8") as f:
     f.write('(define from-file "é")\n')
 

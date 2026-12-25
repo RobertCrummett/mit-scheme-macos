@@ -17,10 +17,7 @@ README.md is for users, NOTES.md for maintainers.
     build/mechanics tests/bench.scm      a script runs like this
 
 Run long builds and tests with `nice`. Build logs: `build/logs`; test
-output: `build/test`. A test run by hand, as `python3 tests/repl.py`,
-needs `MITSCHEME_REPL_HISTORY` and `MITSCHEME_REPL_SETTINGS` set to
-scratch files, as `tests/run.sh` sets them, or it writes the user's
-`~/.mit-scheme`.
+output: `build/test`.
 
 ## Layout
 
