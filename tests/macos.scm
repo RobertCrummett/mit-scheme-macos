@@ -349,13 +349,27 @@
 (check 'dotted-line
        (and (shades-are? lines 0 '((2 8) (5 8) (8 8) (14 8)))
 	    (shades-are? lines 255 '((3 8) (4 8) (15 8)))))
-;;; The same at 2 pixels a point, as on a Retina screen: drawn by a
-;;; second Scheme with MITSCHEME_GRAPHICS_SCALE=2 (which only a hidden
-;;; window takes), each point 2 by 2 pixels, and saved at 144 dots an
-;;; inch, to show as large as the window.
+;;; A curve, to be drawn where it is, not on whole points: the line
+;;; through (x, 20 + x/10), drawn as 100 pieces, saved as FILE.
+(define save-smooth
+  '(lambda (file)
+     (let ((device (make-graphics-device 'macos 120 60)))
+       (graphics-set-coordinate-limits device 0 59 119 0)
+       (do ((x 0 (+ x 1))) ((= x 100))
+	 (graphics-draw-line device x (+ 20 (/ x 10.))
+			     (+ x 1) (+ 20 (/ (+ x 1) 10.))))
+       (graphics-operation device 'save-image file)
+       (graphics-close device))))
+;;; The lines at 2 pixels a point, as on a Retina screen, and the curve:
+;;; drawn by a second Scheme with MITSCHEME_GRAPHICS_SCALE=2 (which only
+;;; a hidden window takes), each point 2 by 2 pixels, and saved at 144
+;;; dots an inch, to show as large as the window.
 (call-with-output-file "check-2x.scm"
   (lambda (port)
-    (write `(begin (,save-lines "check-lines-2x.bmp") (exit 0)) port)))
+    (write `(begin (,save-lines "check-lines-2x.bmp")
+		   (,save-smooth "check-smooth-2x.bmp")
+		   (exit 0))
+	   port)))
 (define lines-2x
   (and (= 0 (run-synchronous-subprocess
 	     ((make-primitive-procedure 'executable-pathname 0))
@@ -379,6 +393,49 @@
 				      (4 16) (5 17) (10 16) (11 17)))
 	    (shades-are? lines-2x 255 '((3 6) (22 6) (4 5) (4 8)
 					(6 16) (9 16) (12 16)))))
+;;; The smooth line rises from column to column of the picture with no
+;;; steps of 2 pixels, as it would if its places were rounded to whole
+;;; points (by 0.95 of a pixel, steps of 1.12; now 0.05 and 0.15, as in
+;;; the Windows port at 192 dpi).  A column's middle is its rows
+;;; weighted by how dark they are.  The line's middle is half a pen (a
+;;; pixel) right of and below its place, so the middle of column C,
+;;; C + 1/2 across, is at x = (C - 1/2)/2, where the line's middle is
+;;; 2 (20 + x/10) + 1 down.
+(check 'smooth-at-scale-2
+       (and lines-2x
+	    (file-exists? "check-smooth-2x.bmp")
+	    (let* ((shade (cadddr (read-picture "check-smooth-2x.bmp")))
+		   (middle
+		    (lambda (c)
+		      (let loop ((y 30) (sum 0) (weight 0))
+			(if (= y 70)
+			    (/ sum weight)
+			    (let ((dark (- 255 (shade c y))))
+			      (loop (+ y 1) (+ sum (* (+ y .5) dark))
+				    (+ weight dark))))))))
+	      (every (lambda (c)
+		       (and (< (abs (- (middle c) (+ 41 (/ (- c .5) 10)))) .2)
+			    (< (abs (- (middle (+ c 1)) (middle c))) .3)))
+		     (iota 160 20)))))
+;;; Points, and lines along an axis, as axes and grids are, go on whole
+;;; pixels, wherever they are: no grays.  (A line along an axis shorter
+;;; than half a pixel is a point.)
+(define sharp
+  (let ((device (make-graphics-device 'macos 40 20)))
+    (graphics-set-coordinate-limits device 0 19 39 0)
+    (graphics-draw-line device 2 10.5 30 10.5)
+    (graphics-draw-line device 35.5 2 35.5 18)
+    (graphics-draw-point device 5.3 3.7)
+    (graphics-draw-line device 10.2 15 10.4 15)
+    (graphics-operation device 'save-image "check-sharp.bmp")
+    (graphics-close device)
+    (read-picture "check-sharp.bmp")))
+(check 'sharp-axes-and-points
+       (and (every (lambda (y)
+		     (every (lambda (x) (memv ((cadddr sharp) x y) '(0 255)))
+			    (iota 40)))
+		   (iota 20))
+	    (= 0 ((cadddr sharp) 10 15))))
 ;;;; Drawing modes
 
 ;;; The colour (#xRRGGBB) of the pixel at X, Y of DEVICE's picture as it

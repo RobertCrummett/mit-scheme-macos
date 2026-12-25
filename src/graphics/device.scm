@@ -78,12 +78,12 @@ USA.
   (stop-helper!)
   (error "The graphics windows' program has stopped."))
 
-;;; Send a command: its name, then ITEMS (numbers, or a last text) with
-;;; spaces between.  It waits in the port's buffer for a flush: the
-;;; device's flush operation, which MIT Scheme's graphics procedures do
-;;; after each drawing unless buffering is enabled (so a plot drawn with
-;;; graphics-enable-buffering goes in fewer, larger writes), or a
-;;; request.
+;;; Send a command: its name, then ITEMS (exact integers, flonums, or a
+;;; last text) with spaces between.  It waits in the port's buffer for a
+;;; flush: the device's flush operation, which MIT Scheme's graphics
+;;; procedures do after each drawing unless buffering is enabled (so a
+;;; plot drawn with graphics-enable-buffering goes in fewer, larger
+;;; writes), or a request.
 (define (send name . items)
   (with-thread-mutex-lock helper-lock
     (lambda ()
@@ -107,6 +107,7 @@ USA.
     (for-each (lambda (item)
 		(put-byte! 32)
 		(cond ((string? item) (put-text! (one-line item)))
+		      ((flo:flonum? item) (put-flonum! item))
 		      (else (put-integer! item))))
 	      items)
     (put-byte! 10)
@@ -151,6 +152,29 @@ USA.
   (cond ((not (fix:fixnum? n)) (put-text! (number->string n 10)))
 	((fix:< n 0) (put-byte! 45) (put-digits! (fix:- 0 n) 10))	;-
 	(else (put-digits! n 10))))
+
+;;; A flonum as window.m reads it exactly: an integer if it is one, else
+;;; C's hexadecimal form, the significand's digits and a power of 2
+;;; ("0x1f5p-1" is 250.5), much faster to write than the shortest
+;;; decimal.
+(define (put-flonum! v)
+  (if (flo:= v (flo:round v))
+      (put-integer! (flo:truncate->exact v))
+      (let* ((r (flonum-normalize (flo:abs v)))
+	     (m (flo:truncate->exact (flo:ldexp (car r) 53))))
+	(if (flo:< v 0.) (put-byte! 45))	;-
+	(put-byte! 48)				;0
+	(put-byte! 120)				;x
+	;; M has 53 bits: its digits without the zeros at the end.
+	(let loop ((m m) (e (fix:- (cdr r) 53)))
+	  (if (fix:= 0 (fix:and m 15))
+	      (loop (fix:lsh m -4) (fix:+ e 4))
+	      (begin
+		(put-digits! m 16)
+		(put-byte! 112)			;p
+		(put-integer! e)))))))
+
+(define flonum-normalize (make-primitive-procedure 'flonum-normalize 1))
 
 (define (read-answer port)
   (let loop ((bytes '()))
@@ -228,21 +252,29 @@ USA.
     (set-window-y-scale! window
 			 (if (zero? dy) 0. (/ (- (window-height window) 1.) dy)))))
 
-;;; In flonums, which are faster than exact rationals.
-(define (pixel v)
+;;; A device coordinate: a flonum, not rounded, so that where the
+;;; picture has more pixels than points (on a Retina screen) curves are
+;;; drawn where they are; within a million either way.  (A scale that is
+;;; an exact rational, as (frame -1 1 -1 1) makes, would otherwise be
+;;; converted at every point.)
+(define (device-coordinate v)
   (if (real? v)
       (let ((v (exact->inexact v)))
-	(cond ((flo:nan? v) 0)
-	      ((flo:< v -1e6) -1000000)
-	      ((flo:> v 1e6) 1000000)
-	      (else (flo:round->exact v))))
-      0))
+	(cond ((flo:nan? v) 0.)
+	      ((flo:< v -1e6) -1e6)
+	      ((flo:> v 1e6) 1e6)
+	      (else v)))
+      0.))
+
+;;; The same, rounded to a whole point.
+(define (pixel v)
+  (flo:round->exact (device-coordinate v)))
 
 (define (device-x window x)
-  (pixel (* (- x (window-x-left window)) (window-x-scale window))))
+  (device-coordinate (* (- x (window-x-left window)) (window-x-scale window))))
 
 (define (device-y window y)
-  (pixel (* (- (window-y-top window) y) (window-y-scale window))))
+  (device-coordinate (* (- (window-y-top window) y) (window-y-scale window))))
 
 (define (macos-graphics/coordinate-limits device)
   (let ((window (descriptor device)))
@@ -404,10 +436,10 @@ USA.
 (define (macos-graphics/set-clip-rectangle device x-left y-bottom
 					   x-right y-top)
   (let ((window (descriptor device)))
-    (let ((x0 (device-x window x-left))
-	  (x1 (device-x window x-right))
-	  (y0 (device-y window y-top))
-	  (y1 (device-y window y-bottom)))
+    (let ((x0 (flo:round->exact (device-x window x-left)))
+	  (x1 (flo:round->exact (device-x window x-right)))
+	  (y0 (flo:round->exact (device-y window y-top)))
+	  (y1 (flo:round->exact (device-y window y-bottom))))
       (send "clip" (window-index window)
 	    (min x0 x1) (min y0 y1) (max x0 x1) (max y0 y1)))))
 
@@ -517,7 +549,9 @@ USA.
 ;;; BUTTON: for testing programs that read the mouse.
 (define (macos-graphics/press device x y button)
   (let ((window (descriptor device)))
-    (send "press" (window-index window) (device-x window x) (device-y window y)
+    (send "press" (window-index window)
+	  (flo:round->exact (device-x window x))
+	  (flo:round->exact (device-y window y))
 	  button)))
 
 (define (virtual-x window x)

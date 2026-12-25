@@ -6,14 +6,20 @@
    Each window's picture is a bitmap, at the resolution of the sharpest
    screen (2 pixels a point if one is Retina), that commands draw into
    in device coordinates (points, y down); the window shows it scaled to
-   its size.  Windows open without taking the keyboard from the
-   terminal, and closing one only hides it (the next clear shows it
-   again).  Mouse presses are queued until Scheme asks for one, which it
-   does every few milliseconds while it waits.  A menu in a window's
-   title bar copies or saves the picture.
+   its size.  Coordinates need not be whole: where the bitmap has more
+   pixels than points, lines, polygons and so curves are drawn where
+   they are, while points, lines along an axis (as axes and grids are)
+   and text go on whole pixels of the bitmap, so that they are sharp.
+   The pen is a whole number of pixels wide.  Windows open without
+   taking the keyboard from the terminal, and closing one only hides it
+   (the next clear shows it again).  Mouse presses are queued until
+   Scheme asks for one, which it does every few milliseconds while it
+   waits.  A menu in a window's title bar copies or saves the picture.
 
    Commands come on the standard input, one per line: a name, a window
-   number, and arguments; a text argument is the rest of the line.
+   number, and arguments; a text argument is the rest of the line.  A
+   coordinate is a number as strtod reads it, as an integer or C's
+   hexadecimal form ("0x1f5p-1" is 250.5), which Scheme sends exactly.
    Those marked * take a serial number S and answer at once with a line
    on the standard output that starts with it, so that Scheme can tell
    a late answer (to a request it stopped waiting for) from the one it
@@ -213,6 +219,20 @@ set_pen (CGContextRef c, int line_style, CGFloat line_width)
 }
 @end
 
+/* The pen's width in points: whole pixels of P's bitmap, at least 1.  */
+static CGFloat
+pen_width (GraphicsWindow * p)
+{
+  return ((MAX (1, (round ((p -> line_width) * (p -> scale))))) / (p -> scale));
+}
+
+/* V, in points, on the nearest boundary between P's bitmap's pixels.  */
+static double
+on_pixel (GraphicsWindow * p, double v)
+{
+  return ((floor ((v * (p -> scale)) + 0.5)) / (p -> scale));
+}
+
 /* The pixels a point of a new picture: as many as the sharpest screen
    has, so that the picture is sharp on whichever its window is shown
    (on one with fewer, its pixels are averaged).  Without the window
@@ -334,7 +354,7 @@ make_bitmap (int width, int height, CGFloat scale)
   CGContextSetStrokeColorWithColor (bitmap, color);
   CGContextSetFillColorWithColor (bitmap, color);
   CGColorRelease (color);
-  set_pen (bitmap, line_style, line_width);
+  set_pen (bitmap, line_style, (pen_width (self)));
   draw (bitmap);
 }
 
@@ -379,7 +399,7 @@ make_bitmap (int width, int height, CGFloat scale)
     CGContextClipToRect (mask, clip);
   CGContextSetGrayFillColor (mask, 1, 1);
   CGContextSetGrayStrokeColor (mask, 1, 1);
-  set_pen (mask, line_style, line_width);
+  set_pen (mask, line_style, (pen_width (self)));
   draw (mask);
   CGContextRestoreGState (mask);
   /* The bitmap's pixels, written directly: Core Graphics draws into a
@@ -676,11 +696,12 @@ resize_picture (GraphicsWindow * p, int width, int height)
     [(p -> window) setContentSize: (NSMakeSize (width, height))];
 }
 
-/* A point: the pen's square, its top left at X, Y.  */
+/* A point: the pen's square, its top left at X, Y, on whole pixels.  */
 static void
 draw_square (GraphicsWindow * p, double x, double y)
 {
-  CGRect square = (CGRectMake (x, y, (p -> line_width), (p -> line_width)));
+  CGFloat pen = (pen_width (p));
+  CGRect square = (CGRectMake ((on_pixel (p, x)), (on_pixel (p, y)), pen, pen));
   [p draw: square with: ^(CGContextRef c) { CGContextFillRect (c, square); }];
 }
 
@@ -767,6 +788,16 @@ run (const char * line)
     {
       if (sscanf (line, "%*s %*d %lf %lf %lf %lf", (&a), (&b), (&d), (&e)) != 4)
 	return (false);
+      /* Along an axis, on whole pixels, as its end points are, so that
+	 it is sharp (else, at a place that is not whole, it is two rows
+	 of half gray); otherwise where it is.  */
+      if ((a == d) || (b == e))
+	{
+	  a = (on_pixel (p, a));
+	  b = (on_pixel (p, b));
+	  d = (on_pixel (p, d));
+	  e = (on_pixel (p, e));
+	}
       if ((a == d) && (b == e))
 	draw_square (p, a, b);
       else
@@ -776,7 +807,7 @@ run (const char * line)
 	     half a width on at each end: so the line covers both
 	     squares, and along an axis, whole pixels, as does each
 	     dash.  */
-	  CGFloat o = (0.5 * (p -> line_width));
+	  CGFloat o = (0.5 * (pen_width (p)));
 	  double length = (hypot ((d - a), (e - b)));
 	  double ox = (o * (d - a) / length);
 	  double oy = (o * (e - b) / length);
@@ -806,7 +837,9 @@ run (const char * line)
     {
       if (sscanf (line, "%*s %*d %lf %lf", (&a), (&b)) != 2)
 	return (false);
-      draw_text (p, a, b, (rest (line, 4)));
+      /* From a whole pixel, as in the Windows port: as sharp wherever
+	 it is.  */
+      draw_text (p, (on_pixel (p, a)), (on_pixel (p, b)), (rest (line, 4)));
       return (true);
     }
   if (strcmp (name, "fill") == 0)
