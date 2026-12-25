@@ -164,6 +164,10 @@ cat > "$s/moved.scm" <<'S'
 S
 check moved-program 0 '(source macos)' "$moved/mit-scheme" moved.scm
 check moved-mechanics 0 '(* 3 (expt y 2))' "$moved/mechanics" mechanics.scm
+# Through a relative link of another name: mech -> mechanics -> mit-scheme.
+mkdir "$work/links"
+ln -s "../my dé θ/mechanics" "$work/links/mech"
+check linked-mechanics 0 '(* 3 (expt y 2))' "$work/links/mech" mechanics.scm
 
 echo "== where Scheme's memory is (src/microcode/ux.c)"
 # At 2^43, where the build saved the bands, so they load as saved; if

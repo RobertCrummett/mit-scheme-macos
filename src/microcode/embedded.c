@@ -20,6 +20,7 @@
 #include <mach-o/ldsyms.h>
 #include <limits.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 static const uint8_t * archive;
 static size_t archive_size;
@@ -151,11 +152,44 @@ embedded_file_name (const char * filename)
   return (0);
 }
 
+/* Whether the program was run as mechanics: by that name, or through
+   symbolic links of which one has it (mech -> mechanics -> mit-scheme).  */
+static bool
+run_as_mechanics_p (void)
+{
+  char path [PATH_MAX];
+  uint32_t size = (sizeof (path));
+  int links;
+  if ((strcmp ((program_basename ()), "mechanics")) == 0)
+    return (true);
+  if ((_NSGetExecutablePath (path, (&size))) != 0)
+    return (false);
+  for (links = 0; (links < 32); links += 1)
+    {
+      char target [PATH_MAX];
+      ssize_t n = (readlink (path, target, ((sizeof (target)) - 1)));
+      char * slash = (strrchr (path, '/'));
+      size_t folder = ((slash == 0) ? 0 : ((slash + 1) - path));
+      if (n < 0)
+	return (false);
+      (target[n]) = '\0';
+      if ((target[0]) == '/')
+	folder = 0;
+      if ((folder + n) >= (sizeof (path)))
+	return (false);
+      memcpy ((path + folder), target, (n + 1));
+      slash = (strrchr (path, '/'));
+      if ((strcmp (((slash == 0) ? path : (slash + 1)), "mechanics")) == 0)
+	return (true);
+    }
+  return (false);
+}
+
 /* The band to start with, when the program has it: the one --band
-   names, if there is no such file, or else the one for the name the
-   program was run as (mechanics.com for "mechanics", all.com for any
-   other).  0 means to look for the band as MIT Scheme always has: the
-   program has none, or MITSCHEME_BAND names one.  */
+   names, if there is no such file, or else mechanics.com if it was run
+   as mechanics, all.com if not.  0 means to look for the band as MIT
+   Scheme always has: the program has none, or MITSCHEME_BAND names
+   one.  */
 const char *
 embedded_band (const char * requested)
 {
@@ -165,13 +199,9 @@ embedded_band (const char * requested)
     return (0);
   if (band == 0)
     {
-      const char * name = (strrchr (scheme_program_name, '/'));
-      name = ((name == 0) ? scheme_program_name : (name + 1));
       if ((getenv ("MITSCHEME_BAND")) != 0)
 	return (0);
-      band = (((strcmp (name, "mechanics")) == 0)
-	      ? "mechanics.com"
-	      : "all.com");
+      band = ((run_as_mechanics_p ()) ? "mechanics.com" : "all.com");
     }
   else if ((OS_file_access (band, 4)) || ((search_for_library_file (band)) != 0))
     return (0);

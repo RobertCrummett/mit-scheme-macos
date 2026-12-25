@@ -53,7 +53,8 @@ built, and builds nothing.
     build/mechanics orbit.scm 1 2   # run a script with arguments
 
 `mechanics` is a link to `mit-scheme`: the program starts scmutils when
-it is run by that name. Leave the REPL with `(exit)` or Ctrl-D.
+it is run by that name, or through a link to `mechanics` of any name.
+Leave the REPL with `(exit)` or Ctrl-D.
 
 In mechanics:
 
