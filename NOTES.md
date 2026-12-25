@@ -432,12 +432,10 @@ server, `--lsp`) are the Windows port's, byte for byte but for the last
 section of `lsp.scm`: here a path in a URI is as it is, with / only, and
 two paths are the same only if equal. So are `slynk.scm` (SLY's server),
 whole, and `src/runtime/swank.scm`, but for its last section: Emacs's
-home, where swank looks for the SLIME installed, is HOME only. The tests
-`editors.py`, `sly.py` and `lsp.py` are Windows' too, but for the end of
-`sly.py` (SIGINT, where Windows types Ctrl-C into a pseudoconsole) and
-one check of `editors.py`, M-. into scmutils' sources, which takes the
-file's name in either case: Windows' copy is lagrangian.scm, this port's
-Lagrangian.scm, as the source is named. `ide-system.scm` is this port's
+home, where swank looks for the SLIME installed, is HOME only. The
+editors' tests, `common.py` and the scripts on it, are Windows' too, but
+for the end of `sly.py` (SIGINT, where Windows types Ctrl-C into a
+pseudoconsole). `ide-system.scm` is this port's
 (Windows' reads a folder's listing for the names' case, which this port
 does not need):
 

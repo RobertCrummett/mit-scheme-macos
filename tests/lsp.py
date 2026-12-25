@@ -25,36 +25,32 @@ Each PROGRAM is mit-scheme or mechanics (by its name).  Exit status 1 if
 a check fails.
 """
 
-import json, os, pathlib, queue, subprocess, sys, threading, time, traceback
+import json, os, pathlib, queue, subprocess, sys, threading, time
 import urllib.parse, urllib.request
 
-sys.stdout.reconfigure(errors='backslashreplace')
-TIMEOUT = 20
-failures = []
-passed = 0
-timings = []
+sys.dont_write_bytecode = True        # no __pycache__ in the sources
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import (Checks, Stopped, arguments, clear, environment, is_mechanics, popen,
+                    program_name)
 
-def check(name, ok, detail=''):
-    global passed
-    if ok:
-        passed += 1
-    else:
-        failures.append(name)
-        print('FAIL  %s: %s' % (name, ascii(detail)[:600]))
-        sys.stdout.flush()
+TIMEOUT = 20
+check = Checks('lsp')
+timings = []
 
 # ---- The client ----
 
 class Server:
     def __init__(self, program, work):
-        self.proc = subprocess.Popen([program, '--lsp'], stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     cwd=work, env=environment(work))
+        self.proc = popen([program, '--lsp'], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          cwd=work, env=environment(work))
         self.messages = queue.Queue()
         self.notes = []                 # notifications, in order
         self.replies = {}
         self.next_id = 1
+        self.methods = {}               # id -> the request's method
         self.bad = []                   # what was not a framed JSON message
+        self.received = b''             # the last bytes received
         threading.Thread(target=self.reader, daemon=True).start()
 
     def reader(self):
@@ -74,6 +70,7 @@ class Server:
                 k, v = line.decode('ascii').split(':', 1)
                 headers[k.strip().lower()] = v.strip()
             body = f.read(int(headers.get('content-length', 0)))
+            self.received = (self.received + body)[-200:]
             try:
                 self.messages.put(json.loads(body.decode('utf-8')))
             except ValueError:
@@ -95,6 +92,7 @@ class Server:
 
     def request_message(self, method, params=None):
         m = {'jsonrpc': '2.0', 'id': self.next_id, 'method': method}
+        self.methods[self.next_id] = method
         self.next_id += 1
         if params is not None:
             m['params'] = params
@@ -109,11 +107,26 @@ class Server:
         else:
             self.notes.append(m)
 
-    def reply(self, id, timeout=TIMEOUT):
+    def wait(self, found, what, timeout):
+        """What FOUND() gives once it is not None, reading messages until
+        it is; a read that gives up says WHAT it waited for."""
         end = time.time() + timeout
-        while id not in self.replies:
-            self.pump(max(0.01, end - time.time()))
-        return self.replies.pop(id)
+        while True:
+            value = found()
+            if value is not None:
+                return value
+            try:
+                self.pump(max(0.01, end - time.time()))
+            except queue.Empty:
+                raise Stopped('timed out after %g s waiting for %s' % (timeout, what),
+                              self.received) from None
+            except EOFError:
+                raise Stopped('the server closed its output while waiting for %s' % what,
+                              self.received) from None
+
+    def reply(self, id, timeout=TIMEOUT):
+        return self.wait(lambda: self.replies.pop(id, None),
+                         'the reply to %s (%s)' % (id, self.methods.get(id)), timeout)
 
     def request(self, method, params=None, timeout=TIMEOUT):
         m = self.request_message(method, params)
@@ -128,15 +141,15 @@ class Server:
 
     def diagnostics(self, uri, version=None, timeout=TIMEOUT):
         """The next diagnostics published for URI (of VERSION)."""
-        end = time.time() + timeout
-        while True:
+        def found():
             for i, n in enumerate(self.notes):
                 p = n.get('params') or {}
                 if (n.get('method') == 'textDocument/publishDiagnostics' and p.get('uri') == uri
                         and (version is None or p.get('version') == version)):
                     del self.notes[i]
                     return p['diagnostics']
-            self.pump(max(0.01, end - time.time()))
+        return self.wait(found, 'the diagnostics of %s%s' % (
+            uri, '' if version is None else ', version %d' % version), timeout)
 
     def published(self, uri, seconds):
         """Every diagnostics notification for URI in the next SECONDS."""
@@ -298,6 +311,7 @@ def mechanics(program, work):
     name = 'mechanics'
     uri = file_uri(os.path.join(work, 'checked.scm'))
     other = file_uri(os.path.join(work, 'other.scm'))
+    clear(work, 'helper.scm')
     with open(os.path.join(work, 'helper.scm'), 'w', newline='\n') as f:
         f.write(HELPER_TEXT)
     s = Server(program, work)
@@ -561,6 +575,10 @@ def write(path, text):
 
 def workspace(program, work):
     name = 'mechanics workspace'
+    # Each file written below, chapter4.scm too: until written, the
+    # server must not find it.
+    clear(work, 'chapter1.scm', 'chapter2.scm', 'notes/chapter3.scm', '.git/junk.scm',
+          'build/built.scm', 'chapter4.scm')
     write(os.path.join(work, 'chapter1.scm'), CHAPTER1)
     write(os.path.join(work, 'chapter2.scm'), CHAPTER2)
     write(os.path.join(work, 'notes', 'chapter3.scm'), '(define (from-chapter3 x) x)\n')
@@ -637,6 +655,7 @@ def workspace(program, work):
 
 def mit_scheme(program, work):
     name = 'mit-scheme'
+    clear(work, 'sibling.scm', 'sub/deep.scm')
     uri = file_uri(os.path.join(work, 'plain.scm'))
     s = Server(program, work)
     try:
@@ -682,40 +701,21 @@ def mit_scheme(program, work):
             s.proc.kill()
 
 def main():
-    args = sys.argv[1:]
-    work, programs = os.path.abspath(args[0]), [os.path.abspath(p) for p in args[1:]]
-    started = time.time()
+    work, programs, _ = arguments()
     for program in programs:
-        mech = os.path.basename(program).startswith('mechanics')
-        here = os.path.join(work, 'lsp-' + os.path.basename(program).split('.')[0])
+        mech = is_mechanics(program)
+        here = os.path.join(work, 'lsp-' + program_name(program))
         os.makedirs(here, exist_ok=True)
-        try:
+        def test():
             (mechanics if mech else mit_scheme)(program, here)
             if mech:
                 workspace(program, os.path.join(work, 'lsp-workspace'))
-        except Exception as e:
-            line = traceback.extract_tb(e.__traceback__)[-1].lineno
-            check(os.path.basename(program) + ' --lsp (a check stopped)', False,
-                  'line %d: %s: %s' % (line, type(e).__name__, e))
-    seconds = time.time() - started
+        check.attempt(os.path.basename(program) + ' --lsp', test)
     for t in timings:
         print(t)
-    if failures:
-        print('lsp: %d checks passed, %d failed (%.0f s)' % (passed, len(failures), seconds))
-        sys.exit(1)
-    print('lsp: %d checks passed (%.0f s)' % (passed, seconds))
+    check.finish()
 
-# ---- The environment, paths and URIs ----
-
-def environment(work):
-    env = {k: v for k, v in os.environ.items()
-           if k not in ('NO_COLOR', 'TERM', 'INSIDE_EMACS', 'MITSCHEME_PLAIN_REPL')}
-    env['MITSCHEME_REPL_HISTORY'] = os.path.join(work, 'history')
-    env['MITSCHEME_REPL_SETTINGS'] = os.path.join(work, 'settings.scm')
-    env['SICM_NO_X'] = '1'
-    for name in ('APPDATA', 'HOME', 'LOCALAPPDATA'):    # the library's sources go there
-        env[name] = work
-    return env
+# ---- Paths and URIs ----
 
 def file_uri(path):                     # C:\a b\c.scm -> file:///C:/a%20b/c.scm
     return pathlib.Path(path).absolute().as_uri()

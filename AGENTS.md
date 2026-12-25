@@ -33,8 +33,11 @@ output: `build/test`.
   `slynk.scm` SLY's server), `src/bands` this port's parts.
 - `tests/run.sh` drives the tests; `tests/macos.scm` holds this port's
   checks, `tests/names.scm` the colours of names, `tests/editors.py`,
-  `tests/sly.py`, `tests/conjure.py`, `tests/geiser.py` (with geiser-mit's Scheme side,
-  `tests/geiser-mit`) and `tests/lsp.py` what editors get.
+  `tests/sly.py`, `tests/conjure.py`, `tests/geiser.py` (with
+  geiser-mit's Scheme side, `tests/geiser-mit`) and `tests/lsp.py` what
+  editors get, on `tests/common.py`: their checks' count, Scheme's
+  environment, a Scheme serving on a port it writes in a file, Emacs's
+  reader, and the processes a test starts, which end with it.
 
 ## Invariants that are easy to break
 
@@ -67,12 +70,12 @@ output: `build/test`.
   absolute path in a recipe or script; the checks run the program from
   "my dé θ".
 - **Shared files**: `src/repl/ide.scm`, `ide-check.scm`, `lsp.scm` and
-  `slynk.scm`, `src/runtime/swank.scm`, and `tests/lsp.py`, `editors.py`,
-  `sly.py`, `conjure.py`, `geiser.py` and `geiser-mit`, are the Windows
-  port's, byte for byte but for the last sections of `lsp.scm` (paths),
-  `swank.scm` (Emacs's home) and `sly.py` (Ctrl-C), and one check in
-  `editors.py` (NOTES.md): change them there and copy them. What differs between the systems is in those
-  sections and `src/repl/ide-system.scm`.
+  `slynk.scm`, `src/runtime/swank.scm`, and `tests/common.py`,
+  `lsp.py`, `editors.py`, `sly.py`, `conjure.py`, `geiser.py` and
+  `geiser-mit`, are the Windows port's, byte for byte but for the last
+  sections of `lsp.scm` (paths), `swank.scm` (Emacs's home) and `sly.py`
+  (Ctrl-C): change them there and copy them. What differs between the
+  systems is in those sections and `src/repl/ide-system.scm`.
 - Band code that is loaded, not compiled into the runtime, must call
   primitives with `make-primitive-procedure`, not `ucode-primitive`.
 - **Colours of names** (`src/repl/names.scm`) come from an analysis of
