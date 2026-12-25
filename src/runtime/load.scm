@@ -154,16 +154,17 @@ USA.
 (define (source-loader pathname)
   (lambda (environment purify?)
     (declare (ignore purify?))
-    (let ((source (read-r7rs-source pathname)))
+    ;; (PATHNAME N): the form being read or evaluated is the Nth, from 0,
+    ;; for the FILE:LINE of an error in a script (runtime/command-line.scm).
+    ;; read-r7rs-source reads the first, to see whether the file is R7RS.
+    (let* ((form (list pathname 0))
+	   (source (parameterize ((param:loading-form form))
+		     (read-r7rs-source pathname))))
       (if source
 	  (eval-r7rs-source source)
 	  (call-with-input-file pathname
 	    (lambda (port)
-	      ;; (PATHNAME N): the form being read or evaluated is the
-	      ;; Nth, from 0, for the FILE:LINE of an error in a script
-	      ;; (runtime/command-line.scm).
-	      (let ((form (list pathname 0))
-		    (file (->namestring (pathname-simplify pathname))))
+	      (let ((file (->namestring (pathname-simplify pathname))))
 		(parameterize ((param:loading-form form))
 		  (let loop ((value unspecific))
 		    (receive (sexp positions) (read-with-positions port)

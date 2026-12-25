@@ -3975,6 +3975,8 @@ USA.
 	  define-bracketed-reader-method)
   (export (runtime input-port)
 	  read-top-level)
+  (export (runtime command-line)
+	  datum-line)
   (export (runtime swank)
 	  get-param:reader-fold-case?)
   (export (runtime printer)

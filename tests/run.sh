@@ -205,6 +205,8 @@ echo "== messages"
 printf '#| a\n comment |#\n; another\n(define (f x)\n  (car x))\n\n(f 5)\n' > "$s/nested.scm"
 printf '(display "in main")\n(newline)\n(load "nested.scm")\n' > "$s/main.scm"
 printf '(display "hi")\n(newline\n' > "$s/unclosed.scm"
+printf ';;; Not closed:\n(display "hi"\n' > "$s/unclosed-first.scm"
+printf ';;; On line 4, past a datum comment:\n#;(not\n   read)\nno-such-name\n' > "$s/datum-comment.scm"
 printf '#!/usr/bin/env mechanics\n(lagrange-equation 1)\n' > "$s/slip.scm"
 head -c 4096 /dev/zero > "$s/bad.com"
 check help-usage 0 'Usage: mit-scheme [OPTION ...] [FILE [ARG ...]]' \
@@ -250,6 +252,10 @@ check error-after-names 14 'names-end-lines.scm:5: The object 1, passed as the f
 check unclosed 14 'hi
 unclosed.scm:2: Premature EOF: the form that starts here is not closed' \
   "$bin/mit-scheme" unclosed.scm
+check unclosed-first 14 'unclosed-first.scm:2: Premature EOF: the form that starts here is not closed' \
+  "$bin/mit-scheme" unclosed-first.scm
+check datum-comment 14 'datum-comment.scm:4: Unbound variable: no-such-name' \
+  "$bin/mit-scheme" datum-comment.scm
 check did-you-mean 14 'slip.scm:2: Unbound variable: lagrange-equation; did you mean Lagrange-equations?' \
   "$bin/mechanics" slip.scm
 # A file's "-*- coding: ... -*-" line, even after "#!", is applied.

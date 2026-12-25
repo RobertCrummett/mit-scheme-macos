@@ -112,7 +112,8 @@ a procedure that any file loaded defines; the file being loaded is
 named as given, another relative to the working directory. Else it is
 where the top-level form being read or evaluated starts, in the
 innermost file being loaded: `load.scm` counts the forms, and the file
-is read again, from a string, to find the line. The line editor adds "did you mean" for an unbound name, also
+is read again, from a string, for the reader to find the line
+(`datum-line` in `reader.scm`). The line editor adds "did you mean" for an unbound name, also
 in the REPL (`error-hint`, `similar-names` in `repl/line-edit.scm`).
 An abort (`;Aborting!: maximum recursion depth exceeded`) ends them
 too, as `FILE:LINE: Aborting!: …` with 14: the script runs inside the

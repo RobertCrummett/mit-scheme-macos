@@ -220,11 +220,12 @@ USA.
 	  (form (form-location form))
 	  (else #f))))
 
-(define (form-location form)		;"FILE:LINE" of (PATHNAME N)
-  (string-append (enough-namestring (car form))
-		 ":"
-		 (number->string
-		  (form-line (file-text (car form)) (cadr form)))))
+(define (form-location form)		;"FILE:LINE" of (PATHNAME N), or #f
+  (let ((line (form-line (file-text (car form)) (cadr form))))
+    (and line
+	 (string-append (enough-namestring (car form))
+			":"
+			(number->string line)))))
 
 (define (file-text pathname)
   (call-with-input-file pathname
@@ -238,41 +239,18 @@ USA.
 		  (builder char)
 		  (loop)))))))))
 
-;; The line where the top-level form number N (from 0) of TEXT starts:
-;; read again, from a string, which has positions.
+;; The line (from 1) where the top-level form number N (from 0) of TEXT
+;; starts, past the comments before it, as the reader finds it: read
+;; again, from a string.  The form itself may not read, as when it is not
+;; closed.  #f if unknown.
 (define (form-line text n)
   (let ((port (open-input-string text)))
     (do ((i 0 (+ i 1)))
 	((not (< i n)))
       (read port))
-    (let ((start (datum-start text ((textual-port-operation port 'position)
-				    port))))
-      (do ((i 0 (+ i 1))
-	   (line 1 (if (char=? #\newline (string-ref text i)) (+ line 1) line)))
-	  ((not (< i start)) line)))))
-
-;; Past the white space and comments at START (and a "#!" line).
-(define (datum-start text start)
-  (let ((end (string-length text)))
-    (define (at? i string)
-      (and (<= (+ i (string-length string)) end)
-	   (string=? string (substring text i (+ i (string-length string))))))
-    (define (line-end i)
-      (if (and (< i end) (not (char=? #\newline (string-ref text i))))
-	  (line-end (+ i 1))
-	  i))
-    (define (comment-end i depth)	;after the "|#" that closes "#|"
-      (cond ((>= i end) end)
-	    ((at? i "|#") (if (= depth 1) (+ i 2) (comment-end (+ i 2) (- depth 1))))
-	    ((at? i "#|") (comment-end (+ i 2) (+ depth 1)))
-	    (else (comment-end (+ i 1) depth))))
-    (let loop ((i start))
-      (cond ((>= i end) end)
-	    ((char-whitespace? (string-ref text i)) (loop (+ i 1)))
-	    ((char=? #\; (string-ref text i)) (loop (line-end i)))
-	    ((or (at? i "#!/") (at? i "#! ")) (loop (line-end i)))
-	    ((at? i "#|") (loop (comment-end (+ i 2) 1)))
-	    (else i)))))
+    (guarded (lambda () (read port)) #f)
+    (let ((line (datum-line port)))
+      (and line (+ line 1)))))
 
 (define (find-keyword-parser keyword)
   (let ((entry (assoc (strip-leading-hyphens keyword) *command-line-parsers*)))
