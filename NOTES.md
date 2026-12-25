@@ -246,11 +246,12 @@ attached after it opened), the bitmap is made again at that scale
 ones. Coordinates stay in points, so Scheme's side and the mouse do not
 depend on the scale. Saved pictures have the bitmap's pixels, at 72 dpi
 times its scale (a 400-point window at 2x: 800 pixels at 144 dpi), so
-they show as large as the window. A line covers whole pixels with both
-end points, at any scale (each end goes on half a width; Core Graphics
-puts no caps on dashes). Hidden windows have 1 pixel a point, or
-`MITSCHEME_GRAPHICS_SCALE`'s number: `tests/macos.scm` checks the
-pixels at 1x and, from a second Scheme, at 2x.
+they show as large as the window; so do copied ones, on the pasteboard
+as a PNG, and a TIFF for programs that take no PNG. A line covers whole
+pixels with both end points, at any scale (each end goes on half a
+width; Core Graphics puts no caps on dashes). Hidden windows have 1
+pixel a point, or `MITSCHEME_GRAPHICS_SCALE`'s number: `tests/macos.scm`
+checks the pixels at 1x and, from a second Scheme, at 2x.
 
 **Drawing modes.** A mode is one of X11's 16 functions, as in MIT's
 manual: each 8-bit channel of a pixel gets a colour made bitwise from

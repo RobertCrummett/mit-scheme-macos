@@ -455,16 +455,39 @@ make_bitmap (int width, int height, CGFloat scale)
     }];
 }
 
+/* Put the picture on the pasteboard as a PNG, and as a TIFF for
+   programs that take no PNG, both at its resolution.  */
 - (void) copyPicture: (id) sender
 {
   (void) sender;
-  CGImageRef image = [self image];
-  NSImage * picture = [[NSImage alloc] initWithCGImage: image
-						  size: (NSMakeSize (width, height))];
-  CGImageRelease (image);
+  NSPasteboardItem * item = [[NSPasteboardItem alloc] init];
+  for (NSPasteboardType type in @[NSPasteboardTypePNG, NSPasteboardTypeTIFF])
+    {
+      NSMutableData * data = [NSMutableData data];
+      CGImageDestinationRef out
+	= (CGImageDestinationCreateWithData (((__bridge CFMutableDataRef) data),
+					     ((__bridge CFStringRef) type), 1, NULL));
+      if ((out != NULL) && ([self writeTo: out]))
+	[item setData: data forType: type];
+      if (out != NULL)
+	CFRelease (out);
+    }
   NSPasteboard * board = [NSPasteboard generalPasteboard];
   [board clearContents];
-  [board writeObjects: @[picture]];
+  [board writeObjects: @[item]];
+}
+
+/* Write the picture to OUT, at 72 dots an inch times its scale, so that
+   it shows as large as the window; true if it was written.  */
+- (bool) writeTo: (CGImageDestinationRef) out
+{
+  CGImageRef image = [self image];
+  NSDictionary * properties
+    = @{ ((__bridge NSString *) kCGImagePropertyDPIWidth): @(72 * scale),
+	 ((__bridge NSString *) kCGImagePropertyDPIHeight): @(72 * scale) };
+  CGImageDestinationAddImage (out, image, ((__bridge CFDictionaryRef) properties));
+  CGImageRelease (image);
+  return (CGImageDestinationFinalize (out));
 }
 
 /* Save the picture, in the format FILENAME's extension names; nil, or
@@ -484,14 +507,7 @@ make_bitmap (int width, int height, CGFloat scale)
 					((__bridge CFStringRef) type), 1, NULL));
   if (out == NULL)
     return ([NSString stringWithFormat: @"cannot write %@", filename]);
-  CGImageRef image = [self image];
-  /* Its size in points, so that it shows as large as the window.  */
-  NSDictionary * properties
-    = @{ ((__bridge NSString *) kCGImagePropertyDPIWidth): @(72 * scale),
-	 ((__bridge NSString *) kCGImagePropertyDPIHeight): @(72 * scale) };
-  CGImageDestinationAddImage (out, image, ((__bridge CFDictionaryRef) properties));
-  CGImageRelease (image);
-  bool ok = (CGImageDestinationFinalize (out));
+  bool ok = [self writeTo: out];
   CFRelease (out);
   return (ok ? nil : [NSString stringWithFormat: @"cannot write %@", filename]);
 }
