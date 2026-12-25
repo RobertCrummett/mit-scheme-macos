@@ -256,6 +256,11 @@ check did-you-mean 14 'slip.scm:2: Unbound variable: lagrange-equation; did you 
 printf '#!/usr/bin/env mit-scheme\n;;; -*- coding: iso-8859-1 -*-\n(write (map char->integer (string->list "\351t\351")))\n' > "$s/latin1.scm"
 check coding-line 0 '(233 116 233)' "$bin/mit-scheme" latin1.scm
 check coding-line-load 0 '(233 116 233)' "$bin/mit-scheme" --quiet --load latin1.scm --eval '(exit 0)'
+# A UTF-8 file that starts with a byte-order mark, as editors on Windows
+# save it, reads as if it had none.
+printf '\357\273\277;;; Saved with a byte-order mark.\n(display "bom")\n' > "$s/bom.scm"
+check byte-order-mark 0 'bom' "$bin/mit-scheme" bom.scm
+check byte-order-mark-load 0 'bom' "$bin/mit-scheme" --quiet --load bom.scm --eval '(exit 0)'
 # An abort ends a script, or batch mode, as an error does.
 printf '(define (f n) (+ 1 (f n)))\n(f 0)\n(display "after")\n' > "$s/deep.scm"
 check stack-overflow 14 'deep.scm:2: Aborting!: maximum recursion depth exceeded' \
