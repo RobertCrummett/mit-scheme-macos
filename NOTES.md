@@ -452,10 +452,8 @@ After an error the REPL writes `;at lag.scm:3`, as a note, when the
 innermost frame that has a location is near (the first 100
 subproblems, back to the evaluation the error came from). The line
 editor shows it as part of the error, before the restarts and its
-";Did you mean" (Windows writes ";Did you mean" first: it comes from
-rep.scm there). The search takes 12 ms at worst (150 interpreted
-frames, none located, with 35,500 pieces of scode from big.scm;
-Windows: 9 ms).
+";Did you mean". The search takes 12 ms at worst (150 interpreted
+frames, none located, with 35,500 pieces of scode from big.scm).
 ide.scm's definitions and frame locations (SLIME's M-. and frame
 sources) take source-location's: a procedure from a loaded file then
 has one location, the same as the definition ide.scm reads in the file,
@@ -497,7 +495,7 @@ does not need):
   /tmp/a.scm, as the language server's client, a name it does not know.
 
 The first search of all the library's sources takes 0.7 s in mechanics,
-0.4 s in mit-scheme (Windows: 0.6 s); one in a compiled procedure's own
+0.4 s in mit-scheme; one in a compiled procedure's own
 file 0.2 s. Outside those files, two things differ from Windows. The
 band writes its banner before the runtime reads its options (Windows
 reads them first), so the microcode sets batch mode for `--lsp`, which
@@ -506,12 +504,9 @@ it passes on to the runtime (option.c). And ide-check.scm takes
 the Windows port's REPL has them: here the line editor puts its own
 there.
 
-A change to a file of 500 lines is checked and answered in 9 ms (31 ms
-on Windows). The diagnostics come 157 to 162 ms after the last change,
-once for a burst of changes, and a request meanwhile is answered in 2
-ms. The server waits for input with a timer because Windows'
-`sleep-current-thread` sleeps 60 ms at the least; here a 1 ms sleep takes
-1 or 2 ms, and the timer does as well.
+A change to a file of 500 lines is checked and answered in 10 ms. The
+diagnostics come 157 to 162 ms after the last change, once for a burst
+of changes, and a request meanwhile is answered in 2 ms.
 
 Neovim 0.12.3, headless, with the README's configuration and nothing
 else (`--clean`, XDG folders and HOME of its own): the server was
@@ -526,7 +521,7 @@ client's folders, up to 500 files, 5 MB and 6 levels, or the folder of
 each file opened). Here a path's key is the path without a final /, and
 paths are joined with /. With scmutils' tree as the workspace (386 files,
 4 MB), the first diagnostics of a file in it come 0.54 s after it is
-opened (Windows: 0.4 s), and a change to 500 lines with a hover is
+opened, and a change to 500 lines with a hover is
 answered in 19 ms meanwhile and after. Neovim 0.12.3 registers the
 watcher: a definition changed on disk in chapter1.scm changed
 chapter2.scm's diagnostics 138 ms later.
