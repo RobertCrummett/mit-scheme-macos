@@ -594,8 +594,11 @@ microcode, and their tests. From the command line: `--edit` (Edwin).
 ## Updating
 
 - **scmutils**: replace `src/scmutils` with the new release (one commit),
-  then compare `display/open.scm` and `kernel/custom-repl.scm` with this
-  port's versions in the commit after it.
+  copy `kernel/ghelper-pro.scm` to `kernel/ghelper.scm` and
+  `solve/nnsolve.scm` to `solve/solve.scm` (links in MIT's tree, which
+  its tarballs lack), then compare `display/open.scm`,
+  `display/exdisplay.scm` and `kernel/custom-repl.scm` with this port's
+  versions in the commit after it.
 - **MIT/GNU Scheme**: stage 0 must be a release that can syntax and
   compile the new sources: change the URL and SHA-256 in the Makefile.
   The microcode's source list and `config.h` come from that release's

@@ -27,7 +27,11 @@ scratch files, as `tests/run.sh` sets them, or it writes the user's
 - `src/microcode` C (embedded.c: the files built into the program);
   `src/runtime`, `src/compiler`, `src/sf`, `src/cref`, `src/sos`,
   `src/libraries` MIT's Scheme sources; `src/scmutils` MIT's scmutils
-  plus `settings.scm`; `src/graphics`, `src/repl` (the line editor,
+  plus `settings.scm` and this port's `display/open.scm`,
+  `display/exdisplay.scm` and `kernel/custom-repl.scm` (and
+  `kernel/ghelper.scm` and `solve/solve.scm`, copies of `ghelper-pro.scm`
+  and `nnsolve.scm`, links in MIT's tree that its tarballs lack);
+  `src/graphics`, `src/repl` (the line editor,
   `line-edit.scm`; `names.scm` finds what each name is, `styles.scm`
   how a style looks, `screen.scm` records the session and shows it again
   when the styles change; `ide.scm` what the editors' servers and the
