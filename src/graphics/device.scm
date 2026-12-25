@@ -94,24 +94,63 @@ USA.
     (lambda ()
       (if helper-port (flush-output helper-port)))))
 
-;;; The line goes as UTF-8, at once, to a binary port: a textual port
-;;; encodes and writes one character at a time, which slowed plots.
+;;; The line is made in COMMAND, as UTF-8, and written at once to a
+;;; binary port (a textual port encodes and writes one character at a
+;;; time, which slowed plots).  Its numbers are written there digit by
+;;; digit: number->string and string-append took longer than the rest of
+;;; a plot.  COMMAND is used under helper-lock.
 (define (%send name . items)
   (let ((port helper-port))
     (if (not port) (helper-failed))
-    (write-bytevector
-     (string->utf8
-      (apply string-append
-	     name
-	     (fold-right (lambda (item strings)
-			   (cons* " "
-				  (if (string? item)
-				      (one-line item)
-				      (number->string item 10))
-				  strings))
-			 '("\n")
-			 items)))
-     port)))
+    (set! command-end 0)
+    (put-text! name)
+    (for-each (lambda (item)
+		(put-byte! 32)
+		(cond ((string? item) (put-text! (one-line item)))
+		      (else (put-integer! item))))
+	      items)
+    (put-byte! 10)
+    (write-bytevector command port 0 command-end)))
+
+(define command (make-bytevector 256))
+(define command-end 0)
+
+(define (room! n)
+  (if (fix:> (fix:+ command-end n) (bytevector-length command))
+      (let ((new (make-bytevector (fix:* 2 (fix:+ command-end n)))))
+	(bytevector-copy! new 0 command 0 command-end)
+	(set! command new))))
+
+(define (put-byte! byte)
+  (room! 1)
+  (bytevector-u8-set! command command-end byte)
+  (set! command-end (fix:+ command-end 1)))
+
+(define (put-text! string)
+  (let ((utf8 (string->utf8 string)))
+    (room! (bytevector-length utf8))
+    (bytevector-copy! command command-end utf8)
+    (set! command-end (fix:+ command-end (bytevector-length utf8)))))
+
+;;; The digits of N, a fixnum not below 0, in base RADIX (10 or 16).
+(define (put-digits! n radix)
+  (let ((count (let loop ((k (fix:quotient n radix)) (count 1))
+		 (if (fix:> k 0)
+		     (loop (fix:quotient k radix) (fix:+ count 1))
+		     count))))
+    (room! count)
+    (do ((i (fix:+ command-end (fix:- count 1)) (fix:- i 1))
+	 (n n (fix:quotient n radix)))
+	((fix:< i command-end))
+      (bytevector-u8-set! command i (bytevector-u8-ref digits (fix:remainder n radix))))
+    (set! command-end (fix:+ command-end count))))
+
+(define digits (string->utf8 "0123456789abcdef"))
+
+(define (put-integer! n)
+  (cond ((not (fix:fixnum? n)) (put-text! (number->string n 10)))
+	((fix:< n 0) (put-byte! 45) (put-digits! (fix:- 0 n) 10))	;-
+	(else (put-digits! n 10))))
 
 (define (read-answer port)
   (let loop ((bytes '()))
