@@ -1,7 +1,7 @@
 # MIT/GNU Scheme 12.1 and scmutils for macOS on Apple silicon.
 #
 #   make           build build/mit-scheme and build/mechanics
-#   make check     a quick test (under half a minute)
+#   make check     a quick test (about a minute)
 #   make test      all the tests, with check-build
 #   make check-build  that wrong ways to build stop with a clear line
 #   make bench     timings of some scmutils work
