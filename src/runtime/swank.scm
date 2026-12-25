@@ -34,14 +34,17 @@ USA.
 ;;; package: (runtime swank)
 
 ;;; Suggested for .emacs, for M-x slime to start mit-scheme (or, with
-;;; (start-swank) at its REPL, M-x slime-connect).  SLIME asks whether to
-;;; go on with a swank of another protocol version: y, or set
-;;; slime-protocol-version to 'ignore.
+;;; (start-swank) at its REPL, M-x slime-connect).  start-swank is told
+;;; SLIME's version, which swank then reports, so that SLIME does not ask
+;;; whether to go on with a swank of another version.  (After M-x
+;;; slime-connect, swank reports the version of the SLIME installed in
+;;; Emacs's packages, in .emacs.d/elpa or the like, if it finds one.)
 #|
 \(when (require 'slime nil t)
 
   (defun mit-scheme-start-swank (file encoding)
-    (format "%S\n\n" `(start-swank ,file)))
+    (format "%S\n\n"
+	    `(start-swank ,file ,(format "%s" slime-protocol-version))))
 
   (defun mit-scheme-find-buffer-package ()
     (save-excursion
@@ -72,8 +75,10 @@ USA.
 ;;; (start-swank) listens on 127.0.0.1 port 4005, SLIME's default for
 ;;; M-x slime-connect, and (start-swank 4006) on port 4006.  Given a
 ;;; file name, as by SLIME's :init, it takes the first free port from
-;;; 4005 and writes its number in the file.
-(define (start-swank #!optional port)
+;;; 4005 and writes its number in the file.  VERSION is SLIME's.
+(define (start-swank #!optional port version)
+  (if (and (not (default-object? version)) (string? version))
+      (set! slime-version version))
   (let* ((file
 	  (and (not (default-object? port))
 	       (not (exact-nonnegative-integer? port))
@@ -170,7 +175,108 @@ USA.
 	'())))
 
 (define (process-one-message socket level)
-  (dispatch (decode-message socket (read-packet socket)) socket level))
+  (dispatch (decode-message socket (next-packet socket)) socket level))
+
+;;;; Interrupts from Emacs
+
+;;; SLIME's C-c C-c sends (:emacs-interrupt THREAD), since swank reports
+;;; the :sigio style: while Scheme computes for SLIME, swank looks every
+;;; 0.2 s at what Emacs has sent, and keeps for later any other message.
+;;; (Not SIGINT, the other way, by which Emacs on Windows types Ctrl-C
+;;; into Scheme's hidden console window, bringing it to the front.)
+
+(define pending-packets '())		;read while Scheme computed
+(define reading-packet? #f)
+
+(define (next-packet socket)
+  (if (pair? pending-packets)
+      (let ((packet (car pending-packets)))
+	(set! pending-packets (cdr pending-packets))
+	packet)
+      (fluid-let ((reading-packet? #t))
+	(read-packet socket))))
+
+(define (look-at-emacs socket)
+  (if (not reading-packet?)
+      (let ((interrupt? #f))
+	(fluid-let ((reading-packet? #t))
+	  (do () ((not (u8-ready? socket)))
+	    (let ((packet (read-packet socket)))
+	      (if (string-prefix? "(:emacs-interrupt " packet)
+		  (set! interrupt? #t)
+		  (set! pending-packets (append pending-packets (list packet)))))))
+	(if interrupt? (interrupt-from-emacs)))))
+
+(define (with-interrupts-from-emacs socket thunk)
+  (let ((record #f)
+	(on? #f))
+    (define (look)
+      (set! record #f)
+      (if on?
+	  (begin
+	    (set! record (register-timer-event 200 look))
+	    (look-at-emacs socket))))
+    (dynamic-wind
+     (lambda ()
+       (set! on? #t)
+       (set! record (register-timer-event 200 look)))
+     thunk
+     (lambda ()
+       (set! on? #f)
+       (if record (deregister-timer-event record))
+       (set! record #f)))))
+
+(define emacs-interrupt #f)		;the condition of the last one
+
+(define (interrupt-from-emacs)
+  (with-simple-restart 'continue "Continue from interrupt."
+    (lambda ()
+      (bind-condition-handler (list condition-type:error)
+	  (lambda (condition)
+	    (set! emacs-interrupt condition))
+	(lambda ()
+	  (error "Keyboard Interrupt."))))))
+
+;;; Its backtrace starts where the timer interrupt came in, below the
+;;; frames of swank and of the timer: at the first subproblem after the
+;;; restore-interrupt-mask frame of the interrupt, or of the one before
+;;; it, when the timer's events were run by another interrupt's handler
+;;; (after a garbage collection).
+(define (frame-below-interrupt top)
+  (let loop ((frame (frame-below-mark top)))
+    (cond ((not frame) top)
+	  ((interrupt-handler-frame? frame)
+	   (let ((below (frame-below-mark frame)))
+	     (if below (loop below) frame)))
+	  (else frame))))
+
+(define (frame-below-mark frame)
+  (let ((mark (microcode-return/name->type 'restore-interrupt-mask)))
+    (let loop ((frame frame))
+      (cond ((or (not (stack-frame? frame))
+		 (stack-frame/repl-eval-boundary? frame))
+	     #f)
+	    ((eq? (stack-frame/type frame) mark)
+	     (let ((below (ignore-errors
+			   (lambda () (stack-frame/next-subproblem frame)))))
+	       (and (stack-frame? below)
+		    (not (stack-frame/repl-eval-boundary? below))
+		    below)))
+	    (else
+	     (loop (ignore-errors (lambda () (stack-frame/next frame)))))))))
+
+(define (interrupt-handler-frame? frame)	;in the runtime's interrupt.scm
+  (and (stack-frame/compiled-code? frame)
+       (let ((file
+	      (ignore-errors
+	       (lambda ()
+		 (call-with-values
+		     (lambda ()
+		       (compiled-entry/filename-and-index
+			(stack-frame/return-address frame)))
+		   (lambda (file . rest) rest file))))))
+	 (and (or (string? file) (pathname? file))
+	      (equal? (pathname-name file) "interrupt")))))
 
 ;;; A packet is its length in bytes of UTF-8, as 6 hexadecimal digits,
 ;;; then the message in UTF-8.
@@ -303,7 +409,9 @@ USA.
 	       (set! condition c)
 	       (invoke-sldb socket (+ level 1) c))
 	   (lambda ()
-	     (set! value (emacs-rex socket sexp pstring id))
+	     (with-interrupts-from-emacs socket
+	       (lambda ()
+		 (set! value (emacs-rex socket sexp pstring id level))))
 	     (set! done? #t)
 	     unspecific)))
        (lambda ()
@@ -318,9 +426,17 @@ USA.
 (define-deferred *index*
   (make-unsettable-parameter unspecific))
 
-(define (emacs-rex socket sexp pstring id)
+(define-deferred *rex-level*		;the debugger's level, 0 at the top
+  (make-unsettable-parameter 0))
+
+(define-deferred *in-rex?*		;whether a request is being handled
+  (make-unsettable-parameter #f))
+
+(define (emacs-rex socket sexp pstring id level)
   (parameterize ((*buffer-pstring* pstring)
-		 (*index* id))
+		 (*index* id)
+		 (*rex-level* level)
+		 (*in-rex?* #t))
     (eval (cons* (car sexp) socket (map quote-special (cdr sexp)))
 	  swank-env)))
 
@@ -350,17 +466,63 @@ USA.
 	   (if (not (environment? object))
 	       (error:wrong-type-datum object "environment"))
 	   object))
+	((global-environment-named pstring))
 	(else
 	 (package/environment (find-package (read-from-string pstring) #t)))))
 
+;;; An environment is named by its package, else by the global variable
+;;; whose value it is (user-generic-environment, the REPL's in mechanics),
+;;; else by its hash number.  Its prompt is the name, less "-environment".
 (define (env->pstring env)
   (let ((name (environment-name env)))
-    (if name
-	(write-to-string name)
-	(string anonymous-package-prefix (hash-object env)))))
+    (cond (name (write-to-string name))
+	  ((environment-variable-name env) => symbol->string)
+	  (else (string anonymous-package-prefix (hash-object env))))))
+
+(define (env->prompt env)
+  (let ((pstring (env->pstring env)))
+    (if (and (string-suffix? "-environment" pstring)
+	     (not (string-prefix? anonymous-package-prefix pstring)))
+	(string-head pstring (- (string-length pstring)
+				(string-length "-environment")))
+	pstring)))
+
+(define (environment-variable-name env)	;the shortest, or #f
+  (let ((names
+	 (filter (lambda (name)
+		   (and (eq? 'normal
+			     (environment-reference-type system-global-environment
+							 name))
+			(eq? env
+			     (environment-lookup system-global-environment name))))
+		 (environment-bound-names system-global-environment))))
+    (and (pair? names)
+	 (reduce (lambda (a b)
+		   (if (< (string-length (symbol->string a))
+			  (string-length (symbol->string b)))
+		       a
+		       b))
+		 #f
+		 (sort names symbol<?)))))
+
+(define (global-environment-named pstring) ;an environment, or #f
+  (let ((name (ignore-errors (lambda () (read-from-string pstring)))))
+    (and (symbol? name)
+	 (eq? 'normal (environment-reference-type system-global-environment name))
+	 (let ((value (environment-lookup system-global-environment name)))
+	   (and (environment? value) value)))))
 
 (define anonymous-package-prefix
   "environment-")
+
+;;; src/repl/ide.scm, loaded after the runtime: what the editors' servers
+;;; share (definitions, arglists, documentation).  (ide 'ide-NAME ...)
+;;; calls it, or is #f in a band without it.
+(define (ide name . arguments)
+  (and (environment-bound? system-global-environment name)
+       (let ((procedure (environment-lookup system-global-environment name)))
+	 (and (procedure? procedure)
+	      (apply procedure arguments)))))
 
 ;;;; Evaluation
 
@@ -418,27 +580,169 @@ USA.
 	(lambda ()
 	  (eval sexp (if (default-object? env) (buffer-env) env)))))))
 
+;;; While Scheme evaluates for SLIME, its output goes to SLIME's REPL, and
+;;; so do its reads: a read that needs more asks Emacs for a line, with
+;;; (:read-string THREAD TAG), and SLIME's REPL takes the line, which
+;;; comes back as (:emacs-return-string THREAD TAG STRING).  A read left
+;;; unfinished, by an abort, is ended in Emacs by (:read-aborted THREAD
+;;; TAG).  Prompts for an expression or a string, as use-value's, are in
+;;; Emacs's minibuffer, and for a confirmation, y or n.
 (define (with-output-to-repl socket thunk)
-  (let ((p (make-textual-port repl-port-type socket)))
+  (let ((p (make-textual-port repl-port-type (make-repl-port-state socket))))
     (dynamic-wind
 	(lambda () unspecific)
-	(lambda () (parameterize ((current-output-port p)) (thunk)))
+	(lambda ()
+	  (parameterize ((current-output-port p)
+			 (current-input-port p)
+			 (interaction-i/o-port p))
+	    (thunk)))
 	(lambda () (flush-output-port p)))))
+
+(define-record-type repl-port-state
+    (%make-repl-port-state socket input index)
+    repl-port-state?
+  (socket repl-port-state-socket)
+  (input repl-port-state-input set-repl-port-state-input!)
+  (index repl-port-state-index set-repl-port-state-index!))
+
+(define (make-repl-port-state socket)
+  (%make-repl-port-state socket "" 0))
+
+(define (repl-port-socket port)
+  (repl-port-state-socket (textual-port-state port)))
+
+;;; The next character of input, or an end of file, without taking it.
+(define (repl-port-peek port)
+  (let ((state (textual-port-state port)))
+    (let loop ()
+      (let ((input (repl-port-state-input state))
+	    (index (repl-port-state-index state)))
+	(cond ((< index (string-length input)) (string-ref input index))
+	      ((eof-object? input) input)
+	      (else
+	       (set-repl-port-state-input! state
+					   (read-string-from-emacs
+					    (repl-port-state-socket state)))
+	       (set-repl-port-state-index! state 0)
+	       (loop)))))))
+
+(define (read-string-from-emacs socket)
+  (let ((tag (next-tag!))
+	(done? #f))
+    (dynamic-wind
+	(lambda () unspecific)
+	(lambda ()
+	  (write-message `(:read-string 0 ,tag) socket)
+	  (let ((string (wait-for-emacs socket tag)))
+	    (set! done? #t)
+	    (if (string? string) string (eof-object))))
+	(lambda ()
+	  (if (not done?)
+	      (write-message `(:read-aborted 0 ,tag) socket))))))
+
+(define (emacs-prompt port message)	;MESSAGE: (... TAG) -> the reply
+  (let ((socket (repl-port-socket port))
+	(tag (next-tag!)))
+    (write-message (message tag) socket)
+    (wait-for-emacs socket tag)))
+
+(define (prompt-from-emacs port prompt)	;a string, or an abort
+  (let ((string
+	 (emacs-prompt port
+		       (lambda (tag)
+			 `(:read-from-minibuffer 0 ,tag ,prompt nil)))))
+    (if (string? string)
+	string
+	(invoke-restart (find-restart 'abort)))))
 
 (define-deferred repl-port-type
   (make-textual-port-type
    `((write-char
       ,(lambda (port char)
 	 (write-message `(:write-string ,(string char))
-			(textual-port-state port))
+			(repl-port-socket port))
 	 1))
      (write-substring
       ,(lambda (port string start end)
 	 (if (< start end)
 	     (write-message `(:write-string ,(substring string start end))
-			    (textual-port-state port)))
-	 (- end start))))
+			    (repl-port-socket port)))
+	 (- end start)))
+     (read-char
+      ,(lambda (port)
+	 (let ((char (repl-port-peek port)))
+	   (if (char? char)
+	       (let ((state (textual-port-state port)))
+		 (set-repl-port-state-index! state
+					     (+ (repl-port-state-index state) 1))))
+	   char)))
+     (peek-char ,repl-port-peek)
+     (unread-char
+      ,(lambda (port char)
+	 char
+	 (let ((state (textual-port-state port)))
+	   (if (> (repl-port-state-index state) 0)
+	       (set-repl-port-state-index! state
+					   (- (repl-port-state-index state) 1))))))
+     (char-ready?
+      ,(lambda (port)
+	 (let ((state (textual-port-state port)))
+	   (let ((input (repl-port-state-input state)))
+	     (or (eof-object? input)
+		 (< (repl-port-state-index state) (string-length input)))))))
+     (prompt-for-expression
+      ,(lambda (port prompt)
+	 (read-from-string (prompt-from-emacs port prompt))))
+     (prompt-for-string ,prompt-from-emacs)
+     (prompt-for-confirmation
+      ,(lambda (port prompt)
+	 (elisp-true?
+	  (emacs-prompt port (lambda (tag) `(:y-or-n-p 0 ,tag ,prompt)))))))
    #f))
+
+;;;; Replies from Emacs
+
+;;; Emacs's replies to a read or a prompt, ((TAG . VALUE) ...).  Messages
+;;; are handled while one is waited for, as in the loop of the top level.
+(define emacs-replies '())
+(define last-tag 0)
+
+(define (next-tag!)
+  (set! last-tag (+ last-tag 1))
+  last-tag)
+
+(define (wait-for-emacs socket tag)
+  (let loop ()
+    (let ((reply (assv tag emacs-replies)))
+      (if reply
+	  (begin
+	    (set! emacs-replies (del-assv tag emacs-replies))
+	    (cdr reply))
+	  (begin
+	    (process-one-message socket (*rex-level*))
+	    (loop))))))
+
+(define (note-emacs-reply! tag value)
+  (set! emacs-replies (cons (cons tag value) emacs-replies))
+  unspecific)
+
+(define-message-handler '(':emacs-return-string datum datum datum)
+  (lambda (socket level thread tag string)
+    socket level thread
+    (note-emacs-reply! tag string)))
+
+(define-message-handler '(':emacs-return datum datum datum)
+  (lambda (socket level thread tag value)
+    socket level thread
+    (note-emacs-reply! tag value)))
+
+;;; C-c C-c while swank reads, as in SLIME's REPL reading a line, or the
+;;; debugger: as a keyboard interrupt; at the top level, nothing.
+(define-message-handler '(':emacs-interrupt datum)
+  (lambda (socket level thread)
+    socket level thread
+    (if (*in-rex?*)
+	(interrupt-from-emacs))))
 
 (define (swank:pprint-eval socket string)
   socket
@@ -449,8 +753,12 @@ USA.
 
 ;;; SLIME's compilation-result: (:compilation-result NOTES SUCCESSP
 ;;; SECONDS LOADP FASLFILE).  SLIME loads FASLFILE if LOADP.
+;;; X is (BUFFER POSITION FILENAME POLICY): the definitions of the
+;;; buffer's file are found by M-. from now on.
 (define (swank:compile-string-for-emacs socket string . x)
-  socket x
+  socket
+  (if (and (>= (length x) 3) (string? (caddr x)))
+      (ide 'ide-note-file! (caddr x)))
   (let ((sexps (snarf-string string)))
     (call-compiler
      (lambda ()
@@ -529,6 +837,10 @@ USA.
 	      (procedure-parameters symbol env)
 	      #f)))
     (string-append
+     (let ((documentation (ide 'ide-documentation symbol env)))
+       (if documentation
+	   (string-append documentation "\n")
+	   ""))
      (format #f "~a in package ~a~a of type ~a.~%~%"
 	     (symbol->string symbol)
 	     package
@@ -592,16 +904,15 @@ USA.
   socket
   (let ((env (pstring->env pstring)))
     (set-current-environment! env)
-    (let ((pstring (env->pstring env)))
-      (list pstring pstring))))
+    (list (env->pstring env) (env->prompt env))))
 
 ;;; The REPL evaluates where the console's REPL does, as SLIME's other
 ;;; commands do for a file with no package: so in mechanics, with
 ;;; scmutils.
 (define (swank:create-repl socket . args)
   socket args
-  (let ((pstring (env->pstring (get-current-environment))))
-    (list pstring pstring)))
+  (let ((env (get-current-environment)))
+    (list (env->pstring env) (env->prompt env))))
 
 (define (swank:init-presentations socket)
   socket
@@ -622,15 +933,18 @@ USA.
 
 (define (swank:operator-arglist socket name pstring)
   socket
-  (let ((v (ignore-errors
+  (let ((v (or (ignore-errors*
+		(lambda ()
+		  (ide 'ide-arglist (string->symbol name) (pstring->env pstring))))
+	       (ignore-errors
 	    (lambda ()
 	      (call-with-output-string
 		(lambda (port)
 		  (parameterize ((current-output-port port))
 		    (carefully-pa
 		     (eval (read-from-string name)
-			   (pstring->env pstring))))))))))
-    (if (condition? v) 'nil v)))
+			   (pstring->env pstring)))))))))))
+    (if (or (not v) (condition? v)) 'nil v)))
 
 (define (carefully-pa o)
   (cond ((arity-dispatched-procedure? o)
@@ -641,17 +955,86 @@ USA.
 
 (define (swank:connection-info socket)
   socket
-  (let ((pstring (env->pstring (buffer-env))))
+  (let ((env (buffer-env)))
     `(:pid ,((ucode-primitive current-pid 0))
-      :package (:name ,pstring :prompt ,pstring)
+      :package (:name ,(env->pstring env) :prompt ,(env->prompt env))
       :lisp-implementation
       (:type "MIT/GNU Scheme"
        :name "mit-scheme"
        :version ,(get-subsystem-version-string "release"))
-      :version "2012-05-02"
+      :version ,(swank-version)
+      :style :sigio
       :encoding
       (:coding-systems
        ("utf-8-unix" "iso-latin-1-unix")))))
+
+;;; The version of SLIME, as start-swank was told it, else as slime.el
+;;; says where Emacs keeps its packages, if that has one version of
+;;; SLIME, else the date of the protocol this swank follows.  (Looked
+;;; for when SLIME connects, in a few folders, reading only; a wrong
+;;; guess brings back SLIME's question whether to go on.)
+(define slime-version #f)
+
+(define (swank-version)
+  (or slime-version
+      (installed-slime-version)
+      "2012-05-02"))
+
+(define (installed-slime-version)
+  (let ((versions
+	 (delete-duplicates
+	  (filter-map (lambda (file)
+			(ignore-errors* (lambda () (slime.el-version file))))
+		      (append-map slime.el-files (emacs-directories))))))
+    (and (= (length versions) 1)
+	 (car versions))))
+
+(define (ignore-errors* thunk)		;THUNK's value, or #f on an error
+  (let ((value (ignore-errors thunk)))
+    (and (not (condition? value)) value)))
+
+(define (emacs-directories)		;where Emacs may keep its packages
+  (append-map (lambda (variable)
+		(let ((home (get-environment-variable variable)))
+		  (if (and home (not (string-null? home)))
+		      (let ((home (pathname-as-directory home)))
+			(list (merge-pathnames ".emacs.d/" home)
+			      (merge-pathnames ".config/emacs/" home)))
+		      '())))
+	      emacs-home-variables))
+
+(define (slime.el-files directory)
+  (if (file-directory? directory)
+      (filter file-regular?
+	      (append
+	       (map (lambda (repos)
+		      (merge-pathnames "slime/slime.el"
+				       (merge-pathnames repos directory)))
+		    '("straight/repos/" "elpaca/repos/"))
+	       (let ((elpa (merge-pathnames "elpa/" directory)))
+		 (if (file-directory? elpa)
+		     (filter-map (lambda (pathname)
+				   (and (string-prefix? "slime-"
+							(file-namestring pathname))
+					(merge-pathnames
+					 "slime.el"
+					 (pathname-as-directory pathname))))
+				 (directory-read elpa #f))
+		     '()))))
+      '()))
+
+;;; As SLIME's own swank-loader.lisp finds it: the first ";; Version: ",
+;;; which is in the header, at the top.
+(define (slime.el-version file)
+  (call-with-input-file file
+    (lambda (port)
+      (let loop ((n 0))
+	(let ((line (read-line port)))
+	  (and (string? line)
+	       (< n 50)
+	       (if (string-prefix? ";; Version: " line)
+		   (string-trim (string-tail line (string-length ";; Version: ")))
+		   (loop (+ n 1)))))))))
 
 (define (swank:swank-require socket packages)
   socket
@@ -672,6 +1055,11 @@ USA.
     (set! name value)))
 
 (define (procedure-parameters symbol env)
+  (let ((arglist (ide 'ide-arglist symbol env)))
+    (or (and arglist (ignore-errors* (lambda () (read-from-string arglist))))
+	(procedure-parameters-1 symbol env))))
+
+(define (procedure-parameters-1 symbol env)
   (let ((type (environment-reference-type env symbol)))
     (let ((ans (if (eq? type 'normal)
 		   (let ((binding (environment-lookup env symbol)))
@@ -741,10 +1129,48 @@ USA.
   socket filename
   'nil)
 
-;; M-. is beyond my capabilities.
+;;; M-.: ((DSPEC LOCATION) ...), from ide.scm.  A definition in the
+;;; runtime's sources or scmutils' is in a read-only copy of its file.
 (define (swank:find-definitions-for-emacs socket name)
-  socket name
-  'nil)
+  socket
+  (map (lambda (location)
+	 (list (string-append "(define " name ")")
+	       (location->elisp location)))
+       (or (ide 'ide-definitions (string->symbol name) (buffer-env))
+	   '())))
+
+;;; (file line column), from 0, as SLIME's (:line LINE COLUMN), from 1
+;;; and 0; a column other than 0 is left to SLIME, which goes to the
+;;; line's first non-blank (it would count a tab as several columns).
+(define (location->elisp location)
+  `(:location (:file ,(car location))
+	      (:line ,(+ (cadr location) 1)
+		     ,@(if (= (caddr location) 0) '(0) '()))
+	      nil))
+
+;;; Who calls and who refers to a name (C-c C-w c, C-c C-w r), found in
+;;; the text of the files loaded and the library's sources.
+(define (swank:xref socket type name)
+  socket
+  (let ((calls? (case type ((:calls) #t) ((:references) #f) (else 'none))))
+    (if (eq? calls? 'none)
+	':not-implemented
+	(map (lambda (reference)
+	       (list (if (cadddr reference)
+			 (string-append "(define "
+					(symbol->string (cadddr reference))
+					")")
+			 "top level")
+		     (location->elisp reference)))
+	     (or (ide 'ide-references (string->symbol name) (buffer-env) calls?)
+		 '())))))
+
+(define (swank:xrefs socket types name)
+  (filter-map (lambda (type)
+		(let ((xrefs (swank:xref socket type name)))
+		  (and (pair? xrefs)
+		       (cons type xrefs))))
+	      types))
 
 #|
 ;;; List of names obtained by grepping through "slime.el" and
@@ -866,9 +1292,15 @@ swank:xref
   socket args
   (continue (sldb-state.restarts (*sldb-state*))))
 
+;;; A restart that needs values, as use-value does, prompts for them in
+;;; Emacs's minibuffer (see the REPL port).
 (define (swank:invoke-nth-restart-for-emacs socket sldb-level n)
-  socket sldb-level
-  (invoke-restart (list-ref (sldb-state.restarts (*sldb-state*)) n)))
+  sldb-level
+  (with-output-to-repl socket
+    (lambda ()
+      (invoke-restart-interactively
+       (list-ref (sldb-state.restarts (*sldb-state*)) n)
+       (sldb-state.condition (*sldb-state*))))))
 
 (define (swank:debugger-info-for-emacs socket from to)
   socket
@@ -879,10 +1311,10 @@ swank:xref
   (sldb-backtrace (sldb-state.condition (*sldb-state*)) from to))
 
 (define (sldb-backtrace condition from to)
-  (sldb-backtrace-aux (condition/continuation condition) from to))
+  (sldb-backtrace-frames (condition-frames condition) from to))
 
-(define (sldb-backtrace-aux k from to)
-  (let ((l (map frame->string (substream (continuation->frames k) from to))))
+(define (sldb-backtrace-frames frames from to)
+  (let ((l (map frame->string (substream frames from to))))
     (let loop ((i from) (l l))
       (if (null? l)
 	  '()
@@ -891,8 +1323,16 @@ swank:xref
 ;; Stack parser fails for this:
 ;; (map (lambda (x) x) "/tmp/x.x")
 
-(define (continuation->frames k)
-  (let loop ((frame (continuation->stack-frame k)))
+(define (condition-frames condition)
+  (continuation->frames (condition/continuation condition)
+			(eq? condition emacs-interrupt)))
+
+(define (continuation->frames k #!optional interrupted?)
+  (let loop ((frame
+	      (let ((top (continuation->stack-frame k)))
+		(if (and (not (default-object? interrupted?)) interrupted?)
+		    (frame-below-interrupt top)
+		    top))))
     (if (or (not frame)
 	    (stack-frame/repl-eval-boundary? frame))
 	(stream)
@@ -976,9 +1416,7 @@ swank:xref
 	':id 0))
 
 (define (sldb-get-frame index)
-  (stream-ref (continuation->frames
-	       (condition/continuation
-		(sldb-state.condition (*sldb-state*))))
+  (stream-ref (condition-frames (sldb-state.condition (*sldb-state*)))
 	      index))
 
 (define (frame-var-value frame var)
@@ -1011,8 +1449,11 @@ swank:xref
 	(buffer-env))))
 
 (define (swank:frame-source-location socket index)
-  socket index
-  '(:error "No source location: MIT Scheme's frames do not record one."))
+  socket
+  (let ((location (ide 'ide-frame-location (sldb-get-frame index))))
+    (if location
+	(location->elisp location)
+	'(:error "No source location for this frame."))))
 
 (define (swank:inspect-current-condition socket)
   socket
@@ -1024,9 +1465,37 @@ swank:xref
   socket index
   "MIT Scheme cannot disassemble a frame; C-c M-d disassembles a procedure by its name.")
 
+;;; sldb's r: evaluate the frame's expression again, and go on from
+;;; there, as the console debugger's j does with $.  Only an interpreted
+;;; frame has an expression and an environment for it.
 (define (swank:restart-frame socket index)
-  socket index
-  "MIT Scheme cannot restart a frame; e evaluates in it, and a restart goes on.")
+  (let ((frame (sldb-get-frame index)))
+    (receive (expression environment subexpression)
+	(stack-frame/debugging-info frame)
+      (if (and (environment? environment)
+	       (not (debugging-info/undefined-expression? expression))
+	       (not (debugging-info/compiled-code? expression)))
+	  ;; The frame's continuation takes the value of what the frame
+	  ;; shows (see print-frame): the subexpression, if there is one.
+	  (let ((shown
+		 (if (or (debugging-info/undefined-expression? subexpression)
+			 (debugging-info/unknown-expression? subexpression))
+		     expression
+		     subexpression)))
+	    ((stack-frame->continuation frame)
+	     (with-output-to-repl socket
+	       (lambda ()
+		 (with-repl-eval-boundary 'swank
+		   (lambda ()
+		     (scode-eval shown environment)))))))
+	  "This frame cannot be restarted: it is compiled code, or has no expression."))))
+
+;;; sldb's R: go on from the frame with the value of STRING, evaluated
+;;; in the frame's environment, as the console debugger's j does.
+(define (swank:sldb-return-from-frame socket index string)
+  (let ((frame (sldb-get-frame index)))
+    ((stack-frame->continuation frame)
+     (repl-eval (read-from-string string) socket (frame-environment index)))))
 
 ;;;; Completion
 
@@ -1393,3 +1862,10 @@ swank:xref
 	 x)))
 
 (define swank:completions swank:simple-completions)
+
+;;;; This system: macOS
+
+;;; Where Emacs's home may be, in which it keeps its packages
+;;; (emacs-directories): HOME.
+(define emacs-home-variables
+  '("HOME"))
